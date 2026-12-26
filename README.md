@@ -20,6 +20,12 @@ Aplikasi pemendek tautan (URL shortener) dengan kode kustom, kode QR siap unduh,
 
 ## Pengembangan Lokal
 
+Salin file template konfigurasi terlebih dahulu lalu isi dengan kredensial Firebase Web App Anda:
+
+```bash
+cp firebase-applet-config.example.json firebase-applet-config.json
+```
+
 ```bash
 # Instal seluruh dependensi
 bun install
