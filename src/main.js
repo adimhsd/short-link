@@ -57,6 +57,7 @@ if (standaloneUrl) {
 
   const state = {
     user: null,
+    authResolved: false,
     links: [],
     clickEvents: [],
     filter: 'all',
@@ -71,7 +72,19 @@ if (standaloneUrl) {
   };
 
   // DOM refs
-  const authArea = document.getElementById('auth-area');
+  const navActiveMenu = document.getElementById('nav-active-menu');
+  const btnSignIn = document.getElementById('btn-signin');
+  const accountMenuWrap = document.getElementById('account-menu-wrap');
+  const btnAccountMenu = document.getElementById('btn-account-menu');
+  const accountDropdown = document.getElementById('account-dropdown');
+  const navAvatarImg = document.getElementById('nav-avatar-img');
+  const navAvatarFallback = document.getElementById('nav-avatar-fallback');
+  const menuAvatarImg = document.getElementById('menu-avatar-img');
+  const menuAvatarFallback = document.getElementById('menu-avatar-fallback');
+  const menuUserName = document.getElementById('menu-user-name');
+  const menuUserEmail = document.getElementById('menu-user-email');
+  const menuUserStats = document.getElementById('menu-user-stats');
+  const btnLogout = document.getElementById('btn-logout');
   const authNotice = document.getElementById('auth-notice');
   const authNoticeTitle = document.getElementById('auth-notice-title');
   const authNoticeText = document.getElementById('auth-notice-text');
@@ -386,12 +399,59 @@ if (standaloneUrl) {
     }
   }
 
-  function openModal(modal) {
+  function getFilterLabel(filter) {
+    if (filter === 'active') return 'Tautan Aktif';
+    if (filter === 'inactive') return 'Tautan Nonaktif';
+    return 'Beranda';
+  }
+
+  function updateActiveSection(sectionLabel, titleLabel) {
+    if (navActiveMenu) navActiveMenu.textContent = sectionLabel;
+    document.title = `Short Link | ${titleLabel}`;
+  }
+
+  function restoreActiveFilterLabel() {
+    const label = getFilterLabel(state.filter);
+    const title =
+      state.filter === 'all'
+        ? 'Pemendek Tautan Gratis, Custom Link & Kode QR'
+        : label;
+    updateActiveSection(label, title);
+  }
+
+  function closeAccountDropdown() {
+    if (!accountDropdown || !btnAccountMenu) return;
+    accountDropdown.classList.add('hidden');
+    btnAccountMenu.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleAccountDropdown() {
+    if (!accountDropdown || !btnAccountMenu) return;
+    const isHidden = accountDropdown.classList.contains('hidden');
+    if (isHidden) {
+      accountDropdown.classList.remove('hidden');
+      btnAccountMenu.setAttribute('aria-expanded', 'true');
+    } else {
+      closeAccountDropdown();
+    }
+  }
+
+  function openModal(modal, sectionLabel = null) {
+    closeAccountDropdown();
     modal.classList.remove('hidden');
+    if (sectionLabel) {
+      updateActiveSection(sectionLabel, sectionLabel);
+    }
   }
 
   function closeModal(modal) {
     modal.classList.add('hidden');
+    const anyOpen = [modalQr, modalAnalytics, modalEdit, modalDelete].some(
+      (m) => !m.classList.contains('hidden')
+    );
+    if (!anyOpen) {
+      restoreActiveFilterLabel();
+    }
   }
 
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -407,8 +467,15 @@ if (standaloneUrl) {
     });
   });
 
+  document.addEventListener('click', (e) => {
+    if (accountMenuWrap && !accountMenuWrap.contains(e.target)) {
+      closeAccountDropdown();
+    }
+  });
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeAccountDropdown();
       [modalQr, modalAnalytics, modalEdit, modalDelete].forEach((m) => closeModal(m));
     }
   });
@@ -432,59 +499,72 @@ if (standaloneUrl) {
     }
   }
 
+  function syncAvatarElement(imgEl, fallbackEl, photoURL, initial) {
+    if (fallbackEl) fallbackEl.textContent = initial;
+    if (!imgEl || !fallbackEl) return;
+
+    if (!photoURL) {
+      imgEl.classList.add('hidden');
+      imgEl.removeAttribute('src');
+      delete imgEl.dataset.src;
+      fallbackEl.classList.remove('hidden');
+      return;
+    }
+
+    imgEl.onerror = () => {
+      imgEl.classList.add('hidden');
+      fallbackEl.classList.remove('hidden');
+    };
+    if (imgEl.dataset.src !== photoURL) {
+      imgEl.dataset.src = photoURL;
+      imgEl.src = photoURL;
+    }
+    imgEl.classList.remove('hidden');
+    fallbackEl.classList.add('hidden');
+  }
+
+  function saveAuthUiHint(user) {
+    try {
+      if (!user) {
+        localStorage.removeItem('shortlink_auth_ui');
+        return;
+      }
+      localStorage.setItem(
+        'shortlink_auth_ui',
+        JSON.stringify({
+          signedIn: true,
+          displayName: user.displayName || '',
+          email: user.email || '',
+          photoURL: user.photoURL || '',
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   function renderAuthArea(user) {
-    authArea.textContent = '';
+    closeAccountDropdown();
+    saveAuthUiHint(user);
+    document.documentElement.setAttribute('data-auth-hint', user ? 'in' : 'out');
+
     if (!user) {
-      const btn = document.createElement('button');
-      btn.id = 'btn-signin';
-      btn.type = 'button';
-      btn.className = 'btn btn-secondary btn-login';
-      btn.innerHTML =
-        '<svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">' +
-        '<path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.83z"/>' +
-        '<path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24z"/>' +
-        '<path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l4-3.11z"/>' +
-        '<path fill="#EA4335" d="M12 4.76c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.87 8.88 4.76 12 4.76z"/>' +
-        '</svg><span>Login</span>';
-      btn.addEventListener('click', () => signInWithGoogle());
-      authArea.appendChild(btn);
+      syncAvatarElement(navAvatarImg, navAvatarFallback, '', 'U');
+      syncAvatarElement(menuAvatarImg, menuAvatarFallback, '', 'U');
+      if (menuUserName) menuUserName.textContent = 'Pengguna';
+      if (menuUserEmail) menuUserEmail.textContent = '';
+      if (menuUserStats) menuUserStats.textContent = '0 tautan · 0 klik';
       composerNote.textContent =
         'Login dengan akun Google akan diminta saat Anda menyimpan tautan pertama.';
       return;
     }
 
-    const pill = document.createElement('div');
-    pill.className = 'user-pill';
-    if (user.photoURL) {
-      const img = document.createElement('img');
-      img.className = 'user-avatar';
-      img.src = user.photoURL;
-      img.alt = user.displayName || 'Profil';
-      img.referrerPolicy = 'no-referrer';
-      pill.appendChild(img);
-    } else {
-      const fb = document.createElement('span');
-      fb.className = 'user-avatar-fallback';
-      fb.textContent = (user.displayName || user.email || 'U').slice(0, 1).toUpperCase();
-      pill.appendChild(fb);
-    }
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'user-name';
-    nameSpan.textContent = user.displayName || user.email || 'Pengguna';
-    pill.appendChild(nameSpan);
-
-    const outBtn = document.createElement('button');
-    outBtn.type = 'button';
-    outBtn.className = 'btn btn-ghost btn-sm';
-    outBtn.textContent = 'Logout';
-    outBtn.addEventListener('click', async () => {
-      await signOut(auth);
-      resultCard.classList.add('hidden');
-      showToast('Anda telah logout.');
-    });
-
-    authArea.appendChild(pill);
-    authArea.appendChild(outBtn);
+    const displayName = user.displayName || user.email || 'Pengguna';
+    const initial = (displayName.trim().slice(0, 1) || 'U').toUpperCase();
+    syncAvatarElement(navAvatarImg, navAvatarFallback, user.photoURL || '', initial);
+    syncAvatarElement(menuAvatarImg, menuAvatarFallback, user.photoURL || '', initial);
+    if (menuUserName) menuUserName.textContent = displayName;
+    if (menuUserEmail) menuUserEmail.textContent = user.email || '';
     composerNote.textContent = `Masuk sebagai ${user.email || user.displayName}.`;
   }
 
@@ -504,7 +584,9 @@ if (standaloneUrl) {
       summaryStrip.classList.add('hidden');
       toolbar.classList.add('hidden');
       linksList.textContent = '';
-      emptySignedOut.classList.remove('hidden');
+      if (state.authResolved) {
+        emptySignedOut.classList.remove('hidden');
+      }
       emptySignedIn.classList.add('hidden');
       emptyFiltered.classList.add('hidden');
       return;
@@ -521,6 +603,9 @@ if (standaloneUrl) {
     statTotalLinks.textContent = totalLinks.toLocaleString('id-ID');
     statTotalClicks.textContent = totalClicks.toLocaleString('id-ID');
     statActiveLinks.textContent = activeLinks.toLocaleString('id-ID');
+    if (menuUserStats) {
+      menuUserStats.textContent = `${totalLinks.toLocaleString('id-ID')} tautan · ${totalClicks.toLocaleString('id-ID')} klik`;
+    }
 
     if (totalLinks === 0) {
       summaryStrip.classList.add('hidden');
@@ -847,7 +932,7 @@ if (standaloneUrl) {
       });
       state.activeQrSvg = svg;
       qrPreview.innerHTML = svg;
-      openModal(modalQr);
+      openModal(modalQr, 'Kode QR');
     } catch {
       showToast('Gagal membuat kode QR.', true);
     }
@@ -998,7 +1083,7 @@ if (standaloneUrl) {
       }
     }
 
-    openModal(modalAnalytics);
+    openModal(modalAnalytics, 'Analitik');
   }
 
   function openEditModal(link) {
@@ -1009,14 +1094,14 @@ if (standaloneUrl) {
     editExpires.value = toDateInputValue(link.expiresAt);
     editActive.checked = Boolean(link.isActive);
     setInlineError(editError, '');
-    openModal(modalEdit);
+    openModal(modalEdit, 'Edit Tautan');
   }
 
   function openDeleteModal(link) {
     state.activeDeleteSlug = link.slug;
     deleteSlugLabel.textContent = `/${link.slug}`;
     setInlineError(deleteError, '');
-    openModal(modalDelete);
+    openModal(modalDelete, 'Hapus Tautan');
   }
 
   btnClearEditExpires.addEventListener('click', () => {
@@ -1109,6 +1194,7 @@ if (standaloneUrl) {
         t.classList.toggle('active', active);
         t.setAttribute('aria-selected', active ? 'true' : 'false');
       });
+      restoreActiveFilterLabel();
       renderLinks();
     });
   });
@@ -1121,17 +1207,34 @@ if (standaloneUrl) {
       t.classList.toggle('active', active);
       t.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+    restoreActiveFilterLabel();
     renderLinks();
   });
 
-  // Initial auth wiring
-  const initialSignInBtn = document.getElementById('btn-signin');
-  if (initialSignInBtn) {
-    initialSignInBtn.addEventListener('click', () => signInWithGoogle());
+  // Persistent auth & account menu wiring
+  if (btnSignIn) {
+    btnSignIn.addEventListener('click', () => signInWithGoogle());
+  }
+  if (btnAccountMenu) {
+    btnAccountMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleAccountDropdown();
+    });
+  }
+  if (btnLogout) {
+    btnLogout.addEventListener('click', async () => {
+      closeAccountDropdown();
+      saveAuthUiHint(null);
+      document.documentElement.setAttribute('data-auth-hint', 'out');
+      await signOut(auth);
+      resultCard.classList.add('hidden');
+      showToast('Anda telah logout.');
+    });
   }
 
   onAuthStateChanged(auth, (user) => {
     clearListeners();
+    state.authResolved = true;
     state.user = user;
     state.links = [];
     state.clickEvents = [];

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Short Link — Pemendek Tautan Gratis, Custom Link &amp; Kode QR</title>
+    <title>Short Link | Pemendek Tautan Gratis, Custom Link &amp; Kode QR</title>
     <meta
       name="description"
       content="Short Link adalah aplikasi pemendek tautan (URL shortener) gratis dengan alias kustom, generator kode QR SVG/PNG, batas masa aktif, dan analitik klik real-time."
@@ -25,7 +25,7 @@
     <meta property="og:site_name" content="Short Link" />
     <meta
       property="og:title"
-      content="Short Link — Pemendek Tautan Gratis, Custom Link &amp; Kode QR"
+      content="Short Link | Pemendek Tautan Gratis, Custom Link &amp; Kode QR"
     />
     <meta
       property="og:description"
@@ -40,14 +40,14 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Short Link — Pemendek Tautan & Kode QR"
+      content="Short Link | Pemendek Tautan & Kode QR"
     />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="Short Link — Pemendek Tautan Gratis &amp; Kode QR"
+      content="Short Link | Pemendek Tautan Gratis &amp; Kode QR"
     />
     <meta
       name="twitter:description"
@@ -64,7 +64,7 @@
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "Short Link",
-        "alternateName": "Short Link — Pemendek Tautan & Kode QR",
+        "alternateName": "Short Link | Pemendek Tautan & Kode QR",
         "url": "https://short-link.cloud.run/",
         "description": "Aplikasi pemendek tautan (URL shortener) gratis dengan alias kustom, generator kode QR SVG/PNG, batas masa aktif, dan analitik klik real-time.",
         "applicationCategory": "UtilitiesApplication",
@@ -124,6 +124,20 @@
         if (meta) {
           meta.setAttribute('content', resolved === 'light' ? '#FAFAFA' : '#1E1E1E');
         }
+        var hint = null;
+        try {
+          var raw = localStorage.getItem('shortlink_auth_ui');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.signedIn === true) {
+              hint = parsed;
+            }
+          }
+        } catch (e) {
+          hint = null;
+        }
+        window.__SHORTLINK_AUTH_HINT__ = hint;
+        document.documentElement.setAttribute('data-auth-hint', hint ? 'in' : 'out');
       })();
     </script>
   </head>
@@ -137,7 +151,11 @@
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
             </svg>
           </span>
-          <span class="brand-name">Short Link</span>
+          <span class="brand-title">
+            <span class="brand-name">Short Link</span>
+            <span class="brand-sep" aria-hidden="true">|</span>
+            <span id="nav-active-menu" class="brand-section">Beranda</span>
+          </span>
         </a>
 
         <div class="topbar-controls">
@@ -161,10 +179,90 @@
               </svg>
               <span>Login</span>
             </button>
+
+            <div id="account-menu-wrap" class="account-menu-wrap">
+              <button
+                id="btn-account-menu"
+                type="button"
+                class="account-avatar-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="account-dropdown"
+                aria-label="Menu akun"
+                title="Menu akun"
+              >
+                <img
+                  id="nav-avatar-img"
+                  class="account-avatar hidden"
+                  alt="Profil"
+                  referrerpolicy="no-referrer"
+                  width="32"
+                  height="32"
+                />
+                <span id="nav-avatar-fallback" class="account-avatar-fallback" aria-hidden="true">U</span>
+              </button>
+
+              <div id="account-dropdown" class="account-dropdown hidden" role="menu">
+                <div class="account-dropdown-header">
+                  <div class="account-menu-avatar">
+                    <img
+                      id="menu-avatar-img"
+                      class="account-avatar hidden"
+                      alt="Profil"
+                      referrerpolicy="no-referrer"
+                      width="40"
+                      height="40"
+                    />
+                    <span id="menu-avatar-fallback" class="account-avatar-fallback" aria-hidden="true">U</span>
+                  </div>
+                  <div class="account-meta">
+                    <p id="menu-user-name" class="account-name">Pengguna</p>
+                    <p id="menu-user-email" class="account-email"></p>
+                  </div>
+                </div>
+                <p id="menu-user-stats" class="account-dropdown-stats">0 tautan · 0 klik</p>
+                <div class="account-dropdown-divider" role="separator"></div>
+                <button id="btn-logout" type="button" class="account-menu-item account-menu-logout" role="menuitem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                  <span>Logout</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </header>
+    <script>
+      (function () {
+        var hint = window.__SHORTLINK_AUTH_HINT__;
+        if (!hint) return;
+        var initial = ((hint.displayName || hint.email || 'U').trim().slice(0, 1) || 'U').toUpperCase();
+        var navFallback = document.getElementById('nav-avatar-fallback');
+        var menuFallback = document.getElementById('menu-avatar-fallback');
+        var navImg = document.getElementById('nav-avatar-img');
+        var menuImg = document.getElementById('menu-avatar-img');
+        var nameEl = document.getElementById('menu-user-name');
+        var emailEl = document.getElementById('menu-user-email');
+        if (navFallback) navFallback.textContent = initial;
+        if (menuFallback) menuFallback.textContent = initial;
+        if (nameEl) nameEl.textContent = hint.displayName || hint.email || 'Pengguna';
+        if (emailEl) emailEl.textContent = hint.email || '';
+        if (hint.photoURL && navImg && menuImg) {
+          navImg.dataset.src = hint.photoURL;
+          menuImg.dataset.src = hint.photoURL;
+          navImg.src = hint.photoURL;
+          menuImg.src = hint.photoURL;
+          navImg.classList.remove('hidden');
+          menuImg.classList.remove('hidden');
+          if (navFallback) navFallback.classList.add('hidden');
+          if (menuFallback) menuFallback.classList.add('hidden');
+        }
+      })();
+    </script>
 
     <main class="container main-content">
       <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Pasang aplikasi Short Link">
@@ -393,7 +491,7 @@
 
     <footer class="footer">
       <div class="container footer-inner">
-        <span>Short Link — Pemendek tautan sederhana &amp; cepat.</span>
+        <span>Short Link | Pemendek tautan sederhana &amp; cepat.</span>
         <span class="footer-credit">
           dev by:
           <a
