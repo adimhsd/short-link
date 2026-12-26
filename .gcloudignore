@@ -21,3 +21,4 @@ coverage/
 *.map
 *.d.ts
 *.tsbuildinfo
+adimhsd/

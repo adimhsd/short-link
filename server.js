@@ -103,6 +103,8 @@ function renderStatusPage({ status, badge, title, message, slug }) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>${safeTitle} — Short Link</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -293,14 +295,28 @@ app.get('/api/slugs/:slug/availability', async (req, res) => {
   }
 });
 
-app.get('/favicon.ico', (_req, res) => {
-  res.status(204).end();
+const distDir = path.join(__dirname, 'dist');
+
+app.get('/sw.js', (_req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.sendFile(path.join(distDir, 'sw.js'));
 });
 
-const distDir = path.join(__dirname, 'dist');
+app.get('/manifest.webmanifest', (_req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(path.join(distDir, 'manifest.webmanifest'));
+});
+
 app.use(express.static(distDir, { index: false }));
 
-app.get('/', (_req, res) => {
+app.get('/', (req, res) => {
+  const hostHeader = String(req.hostname || '').toLowerCase();
+  if (hostHeader.endsWith('.run.app')) {
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+  }
   res.sendFile(path.join(distDir, 'index.html'));
 });
 

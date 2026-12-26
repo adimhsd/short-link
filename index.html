@@ -3,16 +3,107 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Short Link — Pemendek Tautan &amp; Kode QR</title>
+    <title>Short Link — Pemendek Tautan Gratis, Custom Link &amp; Kode QR</title>
     <meta
       name="description"
-      content="Perpendek tautan panjang menjadi alamat rapi dengan kode khusus, kode QR siap unduh, batas masa aktif, dan analitik klik secara langsung."
+      content="Short Link adalah aplikasi pemendek tautan (URL shortener) gratis dengan alias kustom, generator kode QR SVG/PNG, batas masa aktif, dan analitik klik real-time."
     />
+    <meta
+      name="keywords"
+      content="short link, pemendek tautan, pemendek url, url shortener gratis, custom short link, kode qr, qr code generator, analitik klik"
+    />
+    <meta name="author" content="Adi Muhamad Muhsidi" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <link rel="canonical" href="https://short-link.cloud.run/" />
+
+    <!-- Open Graph / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:site_name" content="Short Link" />
+    <meta
+      property="og:title"
+      content="Short Link — Pemendek Tautan Gratis, Custom Link &amp; Kode QR"
+    />
+    <meta
+      property="og:description"
+      content="Perpendek URL panjang menjadi tautan rapi dengan kode kustom, kode QR siap unduh (SVG/PNG), batas masa aktif, dan analitik klik real-time."
+    />
+    <meta property="og:url" content="https://short-link.cloud.run/" />
+    <meta
+      property="og:image"
+      content="https://short-link.cloud.run/icons/og-cover.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Short Link — Pemendek Tautan & Kode QR"
+    />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Short Link — Pemendek Tautan Gratis &amp; Kode QR"
+    />
+    <meta
+      name="twitter:description"
+      content="Pemendek tautan gratis dengan kode kustom, kode QR SVG/PNG, batas masa aktif, dan analitik klik real-time."
+    />
+    <meta
+      name="twitter:image"
+      content="https://short-link.cloud.run/icons/og-cover.png"
+    />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Short Link",
+        "alternateName": "Short Link — Pemendek Tautan & Kode QR",
+        "url": "https://short-link.cloud.run/",
+        "description": "Aplikasi pemendek tautan (URL shortener) gratis dengan alias kustom, generator kode QR SVG/PNG, batas masa aktif, dan analitik klik real-time.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "All",
+        "inLanguage": "id",
+        "image": "https://short-link.cloud.run/icons/og-cover.png",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "IDR"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Adi Muhamad Muhsidi",
+          "url": "https://adi-muhamad.my.id"
+        }
+      }
+    </script>
+
+    <!-- PWA & App Icons -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" id="meta-theme-color" content="#1E1E1E" />
+    <meta name="application-name" content="Short Link" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Short Link" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23E95420'/%3E%3Cpath d='M13 19l6-6M11 15l-1.5 1.5a3.5 3.5 0 005 5L16 20M21 17l1.5-1.5a3.5 3.5 0 00-5-5L16 12' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E"
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="/icons/apple-touch-icon.png"
     />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -21,14 +112,17 @@
     />
     <script>
       (function () {
+        var resolved = 'dark';
         try {
           var saved = localStorage.getItem('adi_lp_theme') || 'dark';
-          document.documentElement.setAttribute(
-            'data-theme',
-            saved === 'light' ? 'light' : 'dark'
-          );
+          resolved = saved === 'light' ? 'light' : 'dark';
         } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'dark');
+          resolved = 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', resolved);
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) {
+          meta.setAttribute('content', resolved === 'light' ? '#FAFAFA' : '#1E1E1E');
         }
       })();
     </script>
@@ -73,6 +167,31 @@
     </header>
 
     <main class="container main-content">
+      <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Pasang aplikasi Short Link">
+        <div class="pwa-install-info">
+          <img
+            src="/icons/icon-192.png"
+            alt=""
+            width="40"
+            height="40"
+            class="pwa-install-icon"
+          />
+          <div class="pwa-install-text">
+            <strong>Pasang aplikasi Short Link</strong>
+            <p>Akses lebih cepat langsung dari layar utama.</p>
+          </div>
+        </div>
+        <div class="pwa-install-actions">
+          <button id="btn-pwa-install" type="button" class="btn btn-primary btn-sm">Install</button>
+          <button id="btn-pwa-dismiss" type="button" class="icon-btn" aria-label="Tutup ajakan pasang" title="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <div id="auth-notice" class="notice-banner hidden" role="alert">
         <div class="notice-body">
           <strong id="auth-notice-title">Tidak dapat membuka jendela masuk</strong>

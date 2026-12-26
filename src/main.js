@@ -146,10 +146,17 @@ if (standaloneUrl) {
   const toastContainer = document.getElementById('toast-container');
   const themeToggleBtn = document.getElementById('theme-toggle-btn');
   const themeIcon = document.getElementById('theme-icon');
+  const metaThemeColor = document.getElementById('meta-theme-color');
 
   function applyTheme(theme) {
     const resolved = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', resolved);
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute(
+        'content',
+        resolved === 'light' ? '#FAFAFA' : '#1E1E1E'
+      );
+    }
     if (resolved === 'light') {
       if (themeIcon) themeIcon.textContent = '🌙';
       if (themeToggleBtn) {
@@ -1169,5 +1176,74 @@ if (standaloneUrl) {
         handleFirestoreError(err, OperationType.LIST, 'clickEvents');
       }
     );
+  });
+
+  // PWA Service Worker registration
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+        console.warn('Service worker registration skipped:', err?.message || err);
+      });
+    });
+  }
+
+  // PWA Install Prompt banner
+  const pwaBanner = document.getElementById('pwa-install-banner');
+  const btnPwaInstall = document.getElementById('btn-pwa-install');
+  const btnPwaDismiss = document.getElementById('btn-pwa-dismiss');
+  let deferredInstallPrompt = null;
+
+  function isStandaloneMode() {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function wasPwaDismissed() {
+    try {
+      return sessionStorage.getItem('pwa_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    if (isStandaloneMode() || wasPwaDismissed()) return;
+    deferredInstallPrompt = e;
+    if (pwaBanner) pwaBanner.classList.remove('hidden');
+  });
+
+  if (btnPwaInstall) {
+    btnPwaInstall.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      btnPwaInstall.disabled = true;
+      try {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+      } finally {
+        deferredInstallPrompt = null;
+        btnPwaInstall.disabled = false;
+        if (pwaBanner) pwaBanner.classList.add('hidden');
+      }
+    });
+  }
+
+  if (btnPwaDismiss) {
+    btnPwaDismiss.addEventListener('click', () => {
+      try {
+        sessionStorage.setItem('pwa_banner_dismissed', '1');
+      } catch {
+        // ignore storage errors
+      }
+      if (pwaBanner) pwaBanner.classList.add('hidden');
+    });
+  }
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (pwaBanner) pwaBanner.classList.add('hidden');
+    showToast('Short Link berhasil dipasang!');
   });
 }
