@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="id" class="scroll-smooth" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Short Link — Pemendek Tautan &amp; Kode QR</title>
+    <meta
+      name="description"
+      content="Perpendek tautan panjang menjadi alamat rapi dengan kode khusus, kode QR siap unduh, batas masa aktif, dan analitik klik secara langsung."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23E95420'/%3E%3Cpath d='M13 19l6-6M11 15l-1.5 1.5a3.5 3.5 0 005 5L16 20M21 17l1.5-1.5a3.5 3.5 0 00-5-5L16 12' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Ubuntu+Mono:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('adi_lp_theme') || 'dark';
+          document.documentElement.setAttribute(
+            'data-theme',
+            saved === 'light' ? 'light' : 'dark'
+          );
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="/" aria-label="Beranda Short Link">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </span>
+          <span class="brand-name">Short Link</span>
+        </a>
+
+        <div class="topbar-controls">
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle-btn"
+            aria-label="Ganti ke mode terang"
+            title="Ganti ke mode terang"
+          >
+            <span id="theme-icon" aria-hidden="true">☀️</span>
+          </button>
+
+          <div id="auth-area" class="auth-area">
+            <button id="btn-signin" type="button" class="btn btn-secondary btn-login">
+              <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.83z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24z" />
+                <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l4-3.11z" />
+                <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.87 8.88 4.76 12 4.76z" />
+              </svg>
+              <span>Login</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <div id="auth-notice" class="notice-banner hidden" role="alert">
+        <div class="notice-body">
+          <strong id="auth-notice-title">Tidak dapat membuka jendela masuk</strong>
+          <p id="auth-notice-text">Buka halaman ini langsung di tab browser baru agar proses masuk Google berjalan lancar.</p>
+        </div>
+        <a id="standalone-signin-link" class="btn btn-primary btn-sm" href="/" target="_blank" rel="noopener noreferrer">
+          Open in Browser to Sign In
+        </a>
+      </div>
+
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">PEMENDEK TAUTAN</p>
+          <h1 id="hero-title">Perpendek tautan, pantau klik, dan bagikan dengan rapi.</h1>
+          <p class="hero-subtitle">
+            Ubah alamat web panjang menjadi tautan ringkas yang mudah diingat lengkap dengan kode QR dan ringkasan kunjungan.
+          </p>
+        </div>
+
+        <form id="shorten-form" class="composer-card" novalidate>
+          <div class="field-group">
+            <label for="input-target-url" class="field-label">URL tujuan</label>
+            <input
+              id="input-target-url"
+              type="url"
+              inputmode="url"
+              class="input input-lg"
+              placeholder="https://contoh.com/artikel/panduan-lengkap-untuk-dibagikan"
+              maxlength="2048"
+              required
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="composer-row">
+            <div class="field-group slug-field">
+              <label for="input-slug" class="field-label">Kode singkat <span class="label-opt">(opsional)</span></label>
+              <div class="slug-input-wrap">
+                <span id="domain-prefix" class="slug-prefix">short-link/</span>
+                <input
+                  id="input-slug"
+                  type="text"
+                  class="input slug-input"
+                  placeholder="promo-akhir-tahun"
+                  maxlength="40"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                />
+                <button id="btn-random-slug" type="button" class="icon-btn" title="Buat kode acak" aria-label="Buat kode acak">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                    <line x1="12" y1="22.08" x2="12" y2="12" />
+                  </svg>
+                </button>
+              </div>
+              <p class="field-hint">3–40 karakter: huruf kecil, angka, tanda hubung (-), atau garis bawah (_).</p>
+            </div>
+
+            <div class="field-group">
+              <label for="input-title" class="field-label">Label <span class="label-opt">(opsional)</span></label>
+              <input
+                id="input-title"
+                type="text"
+                class="input"
+                placeholder="Misal: Katalog Produk 2026"
+                maxlength="120"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="input-expires" class="field-label">Kedaluwarsa <span class="label-opt">(opsional)</span></label>
+              <input
+                id="input-expires"
+                type="date"
+                class="input"
+              />
+            </div>
+          </div>
+
+          <div id="form-error" class="form-error hidden" role="alert"></div>
+
+          <div class="composer-footer">
+            <p class="composer-note" id="composer-note">
+              Login dengan akun Google akan diminta saat Anda menyimpan tautan pertama.
+            </p>
+            <button id="btn-submit-link" type="submit" class="btn btn-primary btn-lg">
+              <span id="submit-label">Perpendek Tautan</span>
+              <svg id="submit-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </button>
+          </div>
+        </form>
+
+        <div id="result-card" class="result-card hidden" aria-live="polite">
+          <div class="result-meta">
+            <span class="result-label">Tautan singkat siap dibagikan</span>
+            <a id="result-short-url" class="result-url" href="/" target="_blank" rel="noopener noreferrer"></a>
+            <span id="result-target-url" class="result-target"></span>
+          </div>
+          <div class="result-actions">
+            <button id="btn-result-copy" type="button" class="btn btn-primary btn-sm">Salin</button>
+            <button id="btn-result-qr" type="button" class="btn btn-secondary btn-sm">Kode QR</button>
+            <a id="btn-result-open" class="btn btn-secondary btn-sm" href="/" target="_blank" rel="noopener noreferrer">Buka</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="links-section" aria-labelledby="links-heading">
+        <div class="section-header">
+          <div>
+            <h2 id="links-heading">Daftar tautan Anda</h2>
+            <p class="section-subtitle">Kelola tujuan, status aktif, kode QR, dan ringkasan klik setiap tautan.</p>
+          </div>
+        </div>
+
+        <div id="summary-strip" class="summary-strip hidden">
+          <div class="stat-tile">
+            <span class="stat-label">Total tautan</span>
+            <span id="stat-total-links" class="stat-value">0</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Total klik</span>
+            <span id="stat-total-clicks" class="stat-value">0</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Tautan aktif</span>
+            <span id="stat-active-links" class="stat-value">0</span>
+          </div>
+        </div>
+
+        <div id="toolbar" class="toolbar hidden">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              id="input-search"
+              type="search"
+              class="input search-input"
+              placeholder="Cari kode, judul, atau URL tujuan..."
+              autocomplete="off"
+            />
+          </div>
+          <div class="filter-tabs" role="tablist" aria-label="Filter status tautan">
+            <button type="button" class="filter-tab active" data-filter="all" role="tab" aria-selected="true">Semua</button>
+            <button type="button" class="filter-tab" data-filter="active" role="tab" aria-selected="false">Aktif</button>
+            <button type="button" class="filter-tab" data-filter="inactive" role="tab" aria-selected="false">Nonaktif</button>
+          </div>
+        </div>
+
+        <div id="links-error" class="form-error hidden" role="alert"></div>
+        <div id="links-list" class="links-list"></div>
+
+        <div id="empty-signed-out" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </div>
+          <h3>Tautan Anda akan tersimpan rapi di sini</h3>
+          <p>Isi formulir di atas untuk membuat tautan pertama, atau login dengan akun Google untuk melihat riwayat tautan dan analitik klik Anda.</p>
+          <button id="btn-empty-signin" type="button" class="btn btn-primary btn-login">
+            <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#FFFFFF" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.83z" />
+              <path fill="#FFFFFF" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24z" opacity="0.9" />
+              <path fill="#FFFFFF" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l4-3.11z" opacity="0.85" />
+              <path fill="#FFFFFF" d="M12 4.76c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.87 8.88 4.76 12 4.76z" opacity="0.95" />
+            </svg>
+            <span>Login</span>
+          </button>
+        </div>
+
+        <div id="empty-signed-in" class="empty-state hidden">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <line x1="12" y1="8" x2="12" y2="16" />
+              <line x1="8" y1="12" x2="16" y2="12" />
+            </svg>
+          </div>
+          <h3>Belum ada tautan</h3>
+          <p>Tempel alamat web panjang di formulir bagian atas untuk membuat tautan singkat pertama Anda.</p>
+        </div>
+
+        <div id="empty-filtered" class="empty-state hidden">
+          <h3>Tidak ada tautan yang cocok</h3>
+          <p>Coba ubah kata kunci pencarian atau pilih filter status lain.</p>
+          <button id="btn-reset-filter" type="button" class="btn btn-secondary btn-sm">Tampilkan Semua</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>Short Link — Pemendek tautan sederhana &amp; cepat.</span>
+        <span class="footer-credit">
+          dev by:
+          <a
+            href="https://adi-muhamad.my.id"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="footer-link"
+          >adi-muhamad.my.id</a>
+        </span>
+      </div>
+    </footer>
+
+    <!-- QR Code Modal -->
+    <div id="modal-qr" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-qr-title">
+      <div class="modal-panel modal-sm">
+        <div class="modal-header">
+          <h3 id="modal-qr-title">Kode QR Tautan</h3>
+          <button type="button" class="icon-btn modal-close" data-close-modal="modal-qr" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body qr-body">
+          <div id="qr-preview" class="qr-preview" aria-label="Pratinjau kode QR"></div>
+          <p id="qr-url-label" class="qr-url-label"></p>
+          <div class="qr-actions">
+            <button id="btn-qr-copy" type="button" class="btn btn-secondary btn-sm">Salin Tautan</button>
+            <button id="btn-qr-download-svg" type="button" class="btn btn-secondary btn-sm">Unduh SVG</button>
+            <button id="btn-qr-download-png" type="button" class="btn btn-primary btn-sm">Unduh PNG</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Analytics Modal -->
+    <div id="modal-analytics" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-analytics-title">
+      <div class="modal-panel modal-lg">
+        <div class="modal-header">
+          <div>
+            <h3 id="modal-analytics-title">Analitik Klik</h3>
+            <p id="analytics-subtitle" class="modal-subtitle"></p>
+          </div>
+          <button type="button" class="icon-btn modal-close" data-close-modal="modal-analytics" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body analytics-body">
+          <div class="analytics-summary">
+            <div class="analytics-kpi">
+              <span class="stat-label">Total klik</span>
+              <span id="analytics-total-clicks" class="stat-value">0</span>
+            </div>
+            <div class="analytics-kpi">
+              <span class="stat-label">Klik terakhir</span>
+              <span id="analytics-last-clicked" class="stat-value-sm">Belum ada</span>
+            </div>
+            <div class="analytics-kpi">
+              <span class="stat-label">Status</span>
+              <span id="analytics-status-badge" class="status-badge"></span>
+            </div>
+          </div>
+
+          <div class="analytics-grid">
+            <div class="analytics-panel">
+              <h4>Perangkat pengunjung</h4>
+              <div id="analytics-devices" class="bar-list"></div>
+            </div>
+            <div class="analytics-panel">
+              <h4>Sumber kunjungan teratas</h4>
+              <div id="analytics-referrers" class="bar-list"></div>
+            </div>
+          </div>
+
+          <div class="analytics-panel">
+            <h4>Riwayat klik terbaru</h4>
+            <div id="analytics-timeline" class="timeline-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Link Modal -->
+    <div id="modal-edit" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-edit-title">
+      <div class="modal-panel modal-sm">
+        <div class="modal-header">
+          <h3 id="modal-edit-title">Edit Tautan</h3>
+          <button type="button" class="icon-btn modal-close" data-close-modal="modal-edit" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <form id="edit-form" class="modal-body form-stack" novalidate>
+          <div class="field-group">
+            <label for="edit-slug-display" class="field-label">Kode singkat</label>
+            <input id="edit-slug-display" type="text" class="input mono-input" readonly disabled />
+          </div>
+          <div class="field-group">
+            <label for="edit-target-url" class="field-label">URL tujuan</label>
+            <input id="edit-target-url" type="url" class="input" maxlength="2048" required />
+          </div>
+          <div class="field-group">
+            <label for="edit-title" class="field-label">Label</label>
+            <input id="edit-title" type="text" class="input" maxlength="120" placeholder="Opsional" />
+          </div>
+          <div class="field-group">
+            <div class="label-row">
+              <label for="edit-expires" class="field-label">Kedaluwarsa</label>
+              <button id="btn-clear-edit-expires" type="button" class="text-btn">Hapus tanggal</button>
+            </div>
+            <input id="edit-expires" type="date" class="input" />
+          </div>
+          <label class="toggle-row" for="edit-active">
+            <input id="edit-active" type="checkbox" />
+            <span>Tautan aktif dan dapat diakses pengunjung</span>
+          </label>
+          <div id="edit-error" class="form-error hidden" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" data-close-modal="modal-edit">Batal</button>
+            <button id="btn-save-edit" type="submit" class="btn btn-primary">Simpan Perubahan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="modal-delete" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-delete-title">
+      <div class="modal-panel modal-sm">
+        <div class="modal-header">
+          <h3 id="modal-delete-title">Hapus tautan ini?</h3>
+          <button type="button" class="icon-btn modal-close" data-close-modal="modal-delete" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="delete-copy">
+            Tautan <strong id="delete-slug-label" class="mono-inline"></strong> akan dihapus secara permanen dan pengunjung tidak lagi dapat membukanya.
+          </p>
+          <div id="delete-error" class="form-error hidden" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" data-close-modal="modal-delete">Batal</button>
+            <button id="btn-confirm-delete" type="button" class="btn btn-danger">Ya, Hapus</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

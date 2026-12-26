@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "ShortLink": {
+      "title": "ShortLink",
+      "description": "A shortened URL document keyed by its normalized lowercase slug.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "Normalized lowercase slug matching the document ID.",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$"
+        },
+        "targetUrl": {
+          "type": "string",
+          "description": "Destination HTTP or HTTPS URL.",
+          "minLength": 10,
+          "maxLength": 2048,
+          "pattern": "^https?://.*"
+        },
+        "title": {
+          "type": "string",
+          "description": "Optional human-readable label for the short link.",
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who created the link.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether redirects are currently active for this link."
+        },
+        "clickCount": {
+          "type": "integer",
+          "description": "Total redirect count, incremented exclusively by the backend."
+        },
+        "lastClickedAt": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Timestamp of the most recent redirect, or null before any click."
+        },
+        "expiresAt": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Optional expiration timestamp after which redirects return 410."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": [
+        "slug",
+        "targetUrl",
+        "title",
+        "ownerId",
+        "isActive",
+        "clickCount",
+        "lastClickedAt",
+        "expiresAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClickEvent": {
+      "title": "ClickEvent",
+      "description": "Server-recorded anonymous redirect analytics event.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "Slug of the redirected short link.",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owning link creator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "referrer": {
+          "type": "string",
+          "description": "Sanitized referrer hostname or Direct.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "device": {
+          "type": "string",
+          "description": "Coarse device category derived from User-Agent.",
+          "enum": ["desktop", "mobile", "tablet", "bot"]
+        },
+        "clickedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the redirect occurred."
+        }
+      },
+      "required": ["slug", "ownerId", "referrer", "device", "clickedAt"]
+    }
+  },
+  "firestore": {
+    "/links/{slug}": {
+      "schema": "ShortLink",
+      "description": "Owner-managed short links indexed by slug."
+    },
+    "/clickEvents/{eventId}": {
+      "schema": "ClickEvent",
+      "description": "Server-owned redirect click analytics readable only by the link owner."
+    }
+  }
+}
