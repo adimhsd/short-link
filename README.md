@@ -11,6 +11,7 @@ Aplikasi pemendek tautan (URL shortener) dengan kode kustom, kode QR siap unduh,
 - **Manajemen real-time** — pencarian, filter status (`Semua`, `Aktif`, `Nonaktif`), tombol aktif/nonaktif cepat, edit, dan hapus dengan konfirmasi.
 - **Tema Ubuntu Yaru** — tombol ubah tema Dark/Light yang tersimpan di `localStorage` (`adi_lp_theme`).
 - **Autentikasi Google** — isolasi data per pemilik menggunakan Firebase Auth dan aturan keamanan Firestore.
+- **QR Code Generator mandiri (`/qr`)** — buat kode QR untuk URL, teks, WhatsApp, Wi-Fi, email, atau telepon tanpa login dan tanpa menyimpan riwayat di server (kustomisasi warna, ukuran, margin, koreksi error, serta logo tengah).
 - **Dashboard Super Admin (`/admin`)** — manajemen seluruh pengguna terdaftar (tangguhkan/aktifkan kembali/hapus beserta blokir permanen), ringkasan statistik global, serta moderasi penuh seluruh tautan singkat.
 
 ## Teknologi

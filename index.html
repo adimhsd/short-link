@@ -138,8 +138,10 @@
         }
         window.__SHORTLINK_AUTH_HINT__ = hint;
         document.documentElement.setAttribute('data-auth-hint', hint ? 'in' : 'out');
-        var isAdminRoute = window.location.pathname === '/admin' || window.location.pathname === '/admin/';
-        document.documentElement.setAttribute('data-route', isAdminRoute ? 'admin' : 'home');
+        var p = window.location.pathname;
+        var isAdminRoute = p === '/admin' || p === '/admin/';
+        var isQrRoute = p === '/qr' || p === '/qr/';
+        document.documentElement.setAttribute('data-route', isAdminRoute ? 'admin' : isQrRoute ? 'qr' : 'home');
         document.documentElement.setAttribute('data-admin-hint', hint && hint.isAdmin === true ? 'yes' : 'no');
       })();
     </script>
@@ -162,6 +164,24 @@
         </a>
 
         <div class="topbar-controls">
+          <button
+            type="button"
+            class="nav-qr-btn"
+            id="btn-nav-qr"
+            aria-label="Buka QR Code Generator"
+            title="QR Code Generator"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <path d="M14 14h3v3h-3z" />
+              <path d="M20 14v3" />
+              <path d="M14 20h6" />
+            </svg>
+            <span class="nav-qr-label">QR</span>
+          </button>
+
           <button
             type="button"
             class="theme-toggle"
@@ -274,12 +294,18 @@
             if (menuFallback) menuFallback.classList.add('hidden');
           }
         }
-        if (document.documentElement.getAttribute('data-route') === 'admin') {
-          var navActive = document.getElementById('nav-active-menu');
+        var activeRoute = document.documentElement.getAttribute('data-route');
+        var navActive = document.getElementById('nav-active-menu');
+        if (activeRoute === 'admin') {
           var navAdminLabel = document.getElementById('nav-admin-label');
           if (navActive) navActive.textContent = 'Admin';
           if (navAdminLabel) navAdminLabel.textContent = 'Beranda Saya';
           document.title = 'Short Link | Dashboard Admin';
+        } else if (activeRoute === 'qr') {
+          var navQrBtn = document.getElementById('btn-nav-qr');
+          if (navActive) navActive.textContent = 'QR Generator';
+          if (navQrBtn) navQrBtn.classList.add('active');
+          document.title = 'Short Link | QR Generator';
         }
       })();
     </script>
@@ -522,6 +548,311 @@
         </div>
       </section>
       </div>
+
+      <section id="qr-view" class="qr-view" aria-labelledby="qr-heading">
+        <div class="qr-view-header">
+          <div>
+            <p class="eyebrow">QR CODE GENERATOR</p>
+            <h1 id="qr-heading">Buat Kode QR instan tanpa login.</h1>
+            <p class="qr-view-subtitle">
+              Buat kode QR untuk URL, teks, WhatsApp, Wi-Fi, email, atau nomor telepon. Diproses langsung di perangkat Anda dan tidak disimpan di server.
+            </p>
+          </div>
+          <div class="qr-view-header-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-nav-home>Beranda</button>
+          </div>
+        </div>
+
+        <div class="qr-studio-grid">
+          <div class="qr-studio-controls">
+            <div class="qr-card">
+              <div class="qr-type-tabs" role="tablist" aria-label="Jenis konten kode QR">
+                <button type="button" class="filter-tab active" data-qr-type="url" role="tab" aria-selected="true">URL</button>
+                <button type="button" class="filter-tab" data-qr-type="text" role="tab" aria-selected="false">Teks</button>
+                <button type="button" class="filter-tab" data-qr-type="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
+                <button type="button" class="filter-tab" data-qr-type="wifi" role="tab" aria-selected="false">Wi-Fi</button>
+                <button type="button" class="filter-tab" data-qr-type="email" role="tab" aria-selected="false">Email</button>
+                <button type="button" class="filter-tab" data-qr-type="tel" role="tab" aria-selected="false">Telepon</button>
+              </div>
+
+              <!-- URL -->
+              <div class="qr-type-panel" data-qr-panel="url">
+                <div class="field-group">
+                  <div class="label-row">
+                    <label for="qrgen-url" class="field-label">Alamat URL</label>
+                    <button id="btn-qrgen-shorten" type="button" class="text-btn">Perpendek dulu</button>
+                  </div>
+                  <input
+                    id="qrgen-url"
+                    type="url"
+                    inputmode="url"
+                    class="input input-lg"
+                    placeholder="https://contoh.com/halaman-tujuan"
+                    autocomplete="off"
+                  />
+                  <p class="field-hint">Tip: klik "Perpendek dulu" jika ingin membuat tautan singkat yang kliknya bisa dilacak.</p>
+                </div>
+              </div>
+
+              <!-- Text -->
+              <div class="qr-type-panel hidden" data-qr-panel="text">
+                <div class="field-group">
+                  <label for="qrgen-text" class="field-label">Isi teks</label>
+                  <textarea
+                    id="qrgen-text"
+                    class="input textarea-input"
+                    rows="4"
+                    maxlength="2000"
+                    placeholder="Tulis teks, catatan singkat, kode kupon, atau pesan yang ingin disandikan..."
+                  ></textarea>
+                </div>
+              </div>
+
+              <!-- WhatsApp -->
+              <div class="qr-type-panel hidden" data-qr-panel="whatsapp">
+                <div class="form-stack">
+                  <div class="field-group">
+                    <label for="qrgen-wa-phone" class="field-label">Nomor WhatsApp</label>
+                    <input
+                      id="qrgen-wa-phone"
+                      type="tel"
+                      inputmode="tel"
+                      class="input"
+                      placeholder="081234567890 atau 6281234567890"
+                      autocomplete="off"
+                    />
+                    <p class="field-hint">Awalan 08 akan otomatis diubah menjadi format internasional 628.</p>
+                  </div>
+                  <div class="field-group">
+                    <label for="qrgen-wa-msg" class="field-label">Pesan pembuka <span class="label-opt">(opsional)</span></label>
+                    <textarea
+                      id="qrgen-wa-msg"
+                      class="input textarea-input"
+                      rows="3"
+                      maxlength="500"
+                      placeholder="Halo, saya ingin bertanya mengenai..."
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Wi-Fi -->
+              <div class="qr-type-panel hidden" data-qr-panel="wifi">
+                <div class="form-stack">
+                  <div class="qr-two-col">
+                    <div class="field-group">
+                      <label for="qrgen-wifi-ssid" class="field-label">Nama jaringan (SSID)</label>
+                      <input
+                        id="qrgen-wifi-ssid"
+                        type="text"
+                        class="input"
+                        placeholder="Nama Wi-Fi"
+                        autocomplete="off"
+                      />
+                    </div>
+                    <div class="field-group">
+                      <label for="qrgen-wifi-enc" class="field-label">Keamanan</label>
+                      <select id="qrgen-wifi-enc" class="input">
+                        <option value="WPA">WPA / WPA2 / WPA3</option>
+                        <option value="WEP">WEP</option>
+                        <option value="nopass">Tanpa Sandi</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field-group" id="qrgen-wifi-pass-group">
+                    <label for="qrgen-wifi-pass" class="field-label">Kata sandi Wi-Fi</label>
+                    <input
+                      id="qrgen-wifi-pass"
+                      type="text"
+                      class="input"
+                      placeholder="Kata sandi jaringan"
+                      autocomplete="off"
+                    />
+                  </div>
+                  <label class="toggle-row" for="qrgen-wifi-hidden">
+                    <input id="qrgen-wifi-hidden" type="checkbox" />
+                    <span>Jaringan tersembunyi (hidden SSID)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Email -->
+              <div class="qr-type-panel hidden" data-qr-panel="email">
+                <div class="form-stack">
+                  <div class="field-group">
+                    <label for="qrgen-email-to" class="field-label">Alamat email tujuan</label>
+                    <input
+                      id="qrgen-email-to"
+                      type="email"
+                      inputmode="email"
+                      class="input"
+                      placeholder="halo@contoh.com"
+                      autocomplete="off"
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label for="qrgen-email-subject" class="field-label">Subjek <span class="label-opt">(opsional)</span></label>
+                    <input
+                      id="qrgen-email-subject"
+                      type="text"
+                      class="input"
+                      placeholder="Judul email"
+                      autocomplete="off"
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label for="qrgen-email-body" class="field-label">Isi pesan <span class="label-opt">(opsional)</span></label>
+                    <textarea
+                      id="qrgen-email-body"
+                      class="input textarea-input"
+                      rows="3"
+                      maxlength="500"
+                      placeholder="Tulis isi email awal..."
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Phone -->
+              <div class="qr-type-panel hidden" data-qr-panel="tel">
+                <div class="field-group">
+                  <label for="qrgen-tel" class="field-label">Nomor telepon</label>
+                  <input
+                    id="qrgen-tel"
+                    type="tel"
+                    inputmode="tel"
+                    class="input input-lg"
+                    placeholder="+6281234567890"
+                    autocomplete="off"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="qr-card">
+              <div class="qr-card-title-row">
+                <h2>Tampilan &amp; Pengaturan</h2>
+                <button id="btn-qrgen-reset" type="button" class="text-btn">Reset</button>
+              </div>
+
+              <div class="qr-swatches" role="group" aria-label="Preset warna kode QR">
+                <button type="button" class="qr-swatch active" data-qr-preset="#111111|#FFFFFF" title="Klasik">
+                  <span class="swatch-dot" style="background:#111111;border-color:#dcdcdc"></span>
+                  <span>Klasik</span>
+                </button>
+                <button type="button" class="qr-swatch" data-qr-preset="#E95420|#FFFFFF" title="Ubuntu Orange">
+                  <span class="swatch-dot" style="background:#E95420;border-color:#dcdcdc"></span>
+                  <span>Orange</span>
+                </button>
+                <button type="button" class="qr-swatch" data-qr-preset="#77216F|#FFFFFF" title="Canonical Aubergine">
+                  <span class="swatch-dot" style="background:#77216F;border-color:#dcdcdc"></span>
+                  <span>Aubergine</span>
+                </button>
+                <button type="button" class="qr-swatch" data-qr-preset="#F7F7F7|#1E1E1E" title="Mode Gelap">
+                  <span class="swatch-dot" style="background:#1E1E1E;border-color:#5e5e5e"></span>
+                  <span>Gelap</span>
+                </button>
+              </div>
+
+              <div class="qr-two-col">
+                <div class="field-group">
+                  <label for="qrgen-fg" class="field-label">Warna QR</label>
+                  <div class="qr-color-field">
+                    <input id="qrgen-fg" type="color" class="qr-color-input" value="#111111" />
+                    <span id="qrgen-fg-hex" class="qr-color-hex">#111111</span>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label for="qrgen-bg" class="field-label">Warna latar</label>
+                  <div class="qr-color-field">
+                    <input id="qrgen-bg" type="color" class="qr-color-input" value="#FFFFFF" />
+                    <span id="qrgen-bg-hex" class="qr-color-hex">#FFFFFF</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="qr-three-col">
+                <div class="field-group">
+                  <label for="qrgen-size" class="field-label">Ukuran PNG</label>
+                  <select id="qrgen-size" class="input">
+                    <option value="512">512 px</option>
+                    <option value="1024" selected>1024 px</option>
+                    <option value="2048">2048 px</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="qrgen-margin" class="field-label">Margin</label>
+                  <select id="qrgen-margin" class="input">
+                    <option value="1">Tipis (1)</option>
+                    <option value="2" selected>Sedang (2)</option>
+                    <option value="4">Lebar (4)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="qrgen-ecl" class="field-label">Koreksi error</label>
+                  <select id="qrgen-ecl" class="input">
+                    <option value="L">L (7%)</option>
+                    <option value="M" selected>M (15%)</option>
+                    <option value="Q">Q (25%)</option>
+                    <option value="H">H (30%)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="qrgen-logo-input" class="field-label">Logo di tengah QR <span class="label-opt">(opsional)</span></label>
+                <div class="qr-logo-row">
+                  <label for="qrgen-logo-input" class="btn btn-secondary btn-sm qr-logo-upload-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span>Pilih Gambar</span>
+                  </label>
+                  <input id="qrgen-logo-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" />
+                  <span id="qrgen-logo-name" class="qr-logo-name">Belum ada logo</span>
+                  <button id="btn-qrgen-logo-remove" type="button" class="text-btn hidden">Hapus</button>
+                </div>
+                <p class="field-hint">Logo hanya diproses di browser Anda. Koreksi error otomatis disarankan ke level H agar QR tetap mudah dipindai.</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="qr-studio-preview-col">
+            <div class="qr-card qr-preview-card">
+              <div class="qr-preview-stage" id="qrgen-preview-stage">
+                <canvas id="qrgen-canvas" width="320" height="320" class="qr-gen-canvas hidden" aria-label="Pratinjau kode QR"></canvas>
+                <div id="qrgen-placeholder" class="qr-placeholder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1" />
+                    <rect x="14" y="3" width="7" height="7" rx="1" />
+                    <rect x="3" y="14" width="7" height="7" rx="1" />
+                    <path d="M14 14h3v3h-3z" />
+                    <path d="M20 14v3" />
+                    <path d="M14 20h6" />
+                  </svg>
+                  <p>Isi data di samping untuk melihat pratinjau kode QR.</p>
+                </div>
+              </div>
+
+              <p id="qrgen-payload-preview" class="qr-payload-preview hidden"></p>
+              <div id="qrgen-error" class="form-error hidden" role="alert"></div>
+
+              <div class="qr-download-grid">
+                <button id="btn-qrgen-download-png" type="button" class="btn btn-primary" disabled>Unduh PNG</button>
+                <button id="btn-qrgen-download-svg" type="button" class="btn btn-secondary" disabled>Unduh SVG</button>
+                <button id="btn-qrgen-copy-img" type="button" class="btn btn-secondary" disabled>Salin Gambar</button>
+                <button id="btn-qrgen-copy-text" type="button" class="btn btn-secondary" disabled>Salin Isi</button>
+              </div>
+
+              <p class="qr-privacy-note">
+                100% lokal di browser · Tanpa login &amp; tidak disimpan di server.
+              </p>
+            </div>
+          </aside>
+        </div>
+      </section>
 
       <section id="admin-view" class="admin-view" aria-labelledby="admin-heading">
         <div id="admin-gate-loading" class="empty-state admin-gate-card">

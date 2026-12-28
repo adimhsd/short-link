@@ -926,6 +926,14 @@ app.get(['/admin', '/admin/'], (_req, res) => {
   res.sendFile(path.join(distDir, 'index.html'));
 });
 
+app.get(['/qr', '/qr/'], (req, res) => {
+  const hostHeader = String(req.hostname || '').toLowerCase();
+  if (hostHeader.endsWith('.run.app')) {
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+  }
+  res.sendFile(path.join(distDir, 'index.html'));
+});
+
 app.get('/:slug', async (req, res) => {
   const slug = String(req.params.slug || '').trim().toLowerCase();
 

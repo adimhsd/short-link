@@ -450,6 +450,10 @@ if (standaloneUrl) {
       updateActiveSection('Admin', 'Dashboard Admin');
       return;
     }
+    if (state.route === 'qr') {
+      updateActiveSection('QR Generator', 'QR Generator');
+      return;
+    }
     const label = getFilterLabel(state.filter);
     const title =
       state.filter === 'all'
@@ -476,14 +480,17 @@ if (standaloneUrl) {
   }
 
   function navigateTo(route, { push = true } = {}) {
-    const target = route === 'admin' ? 'admin' : 'home';
+    const target = route === 'admin' ? 'admin' : route === 'qr' ? 'qr' : 'home';
     state.route = target;
     document.documentElement.setAttribute('data-route', target);
     if (navAdminLabel) {
       navAdminLabel.textContent = target === 'admin' ? 'Beranda Saya' : 'Dashboard Admin';
     }
+    if (btnNavQr) {
+      btnNavQr.classList.toggle('active', target === 'qr');
+    }
     if (push) {
-      const targetPath = target === 'admin' ? '/admin' : '/';
+      const targetPath = target === 'admin' ? '/admin' : target === 'qr' ? '/qr' : '/';
       if (window.location.pathname !== targetPath) {
         window.history.pushState({ route: target }, '', targetPath);
       }
@@ -1340,12 +1347,32 @@ if (standaloneUrl) {
     renderLinks();
   });
 
+  createQrGeneratorController({
+    showToast,
+    setInlineError,
+    copyToClipboard,
+    onRequestShorten: (rawUrl) => {
+      navigateTo('home');
+      if (rawUrl && inputTargetUrl) {
+        inputTargetUrl.value = rawUrl;
+        inputTargetUrl.focus();
+        showToast('URL disalin ke formulir pemendek tautan.');
+      }
+    },
+  });
+
   if (brandLink) {
     brandLink.addEventListener('click', (e) => {
-      if (state.route === 'admin') {
+      if (state.route !== 'home') {
         e.preventDefault();
         navigateTo('home');
       }
+    });
+  }
+
+  if (btnNavQr) {
+    btnNavQr.addEventListener('click', () => {
+      navigateTo(state.route === 'qr' ? 'home' : 'qr');
     });
   }
 
@@ -1362,12 +1389,15 @@ if (standaloneUrl) {
   }
 
   window.addEventListener('popstate', () => {
-    navigateTo(isAdminPath() ? 'admin' : 'home', { push: false });
+    navigateTo(detectRoute(), { push: false });
   });
 
   if (state.route === 'admin') {
     restoreActiveFilterLabel();
     adminCtrl.renderGate();
+  } else if (state.route === 'qr') {
+    restoreActiveFilterLabel();
+    if (btnNavQr) btnNavQr.classList.add('active');
   }
 
   // Persistent auth & account menu wiring

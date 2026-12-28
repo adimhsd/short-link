@@ -1,4 +1,4 @@
-const CACHE_NAME = 'short-link-pwa-v3';
+const CACHE_NAME = 'short-link-pwa-v4';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -52,8 +52,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Root shell: network-first with offline cache fallback
-  if (url.pathname === '/') {
+  // App shell (/ and /qr): network-first with offline cache fallback
+  if (url.pathname === '/' || url.pathname === '/qr' || url.pathname === '/qr/') {
     event.respondWith(
       fetch(request)
         .then((response) => {
