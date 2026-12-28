@@ -158,8 +158,8 @@
           </span>
           <span class="brand-title">
             <span class="brand-name">Short Link</span>
-            <span class="brand-sep" aria-hidden="true">|</span>
-            <span id="nav-active-menu" class="brand-section">Beranda</span>
+            <span id="nav-sep" class="brand-sep hidden" aria-hidden="true">|</span>
+            <span id="nav-active-menu" class="brand-section hidden"></span>
           </span>
         </a>
 
@@ -295,15 +295,24 @@
           }
         }
         var activeRoute = document.documentElement.getAttribute('data-route');
+        var navSep = document.getElementById('nav-sep');
         var navActive = document.getElementById('nav-active-menu');
         if (activeRoute === 'admin') {
           var navAdminLabel = document.getElementById('nav-admin-label');
-          if (navActive) navActive.textContent = 'Admin';
+          if (navSep) navSep.classList.remove('hidden');
+          if (navActive) {
+            navActive.textContent = 'Admin';
+            navActive.classList.remove('hidden');
+          }
           if (navAdminLabel) navAdminLabel.textContent = 'Beranda Saya';
           document.title = 'Short Link | Dashboard Admin';
         } else if (activeRoute === 'qr') {
           var navQrBtn = document.getElementById('btn-nav-qr');
-          if (navActive) navActive.textContent = 'QR Generator';
+          if (navSep) navSep.classList.remove('hidden');
+          if (navActive) {
+            navActive.textContent = 'QR Generator';
+            navActive.classList.remove('hidden');
+          }
           if (navQrBtn) navQrBtn.classList.add('active');
           document.title = 'Short Link | QR Generator';
         }

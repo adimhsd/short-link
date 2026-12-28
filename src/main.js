@@ -27,12 +27,23 @@ import {
   OperationType,
 } from './firebase.js';
 import { createAdminController } from './admin.js';
+import { createQrGeneratorController } from './qr-generator.js';
 
 const standaloneUrl = normalizeLocalhost();
 
 if (standaloneUrl) {
   function isAdminPath() {
     return window.location.pathname === '/admin' || window.location.pathname === '/admin/';
+  }
+
+  function isQrPath() {
+    return window.location.pathname === '/qr' || window.location.pathname === '/qr/';
+  }
+
+  function detectRoute() {
+    if (isAdminPath()) return 'admin';
+    if (isQrPath()) return 'qr';
+    return 'home';
   }
 
   const SLUG_REGEX = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
@@ -61,7 +72,7 @@ if (standaloneUrl) {
   const SLUG_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 
   const state = {
-    route: isAdminPath() ? 'admin' : 'home',
+    route: detectRoute(),
     user: null,
     authResolved: false,
     sessionSynced: false,
@@ -83,7 +94,9 @@ if (standaloneUrl) {
 
   // DOM refs
   const brandLink = document.querySelector('.brand');
+  const navSep = document.getElementById('nav-sep');
   const navActiveMenu = document.getElementById('nav-active-menu');
+  const btnNavQr = document.getElementById('btn-nav-qr');
   const btnSignIn = document.getElementById('btn-signin');
   const accountMenuWrap = document.getElementById('account-menu-wrap');
   const btnAccountMenu = document.getElementById('btn-account-menu');
@@ -430,12 +443,17 @@ if (standaloneUrl) {
   function getFilterLabel(filter) {
     if (filter === 'active') return 'Tautan Aktif';
     if (filter === 'inactive') return 'Tautan Nonaktif';
-    return 'Beranda';
+    return '';
   }
 
   function updateActiveSection(sectionLabel, titleLabel) {
-    if (navActiveMenu) navActiveMenu.textContent = sectionLabel;
-    document.title = `Short Link | ${titleLabel}`;
+    const hasSection = Boolean(sectionLabel && sectionLabel.trim());
+    if (navSep) navSep.classList.toggle('hidden', !hasSection);
+    if (navActiveMenu) {
+      navActiveMenu.textContent = hasSection ? sectionLabel : '';
+      navActiveMenu.classList.toggle('hidden', !hasSection);
+    }
+    document.title = titleLabel ? `Short Link | ${titleLabel}` : 'Short Link';
   }
 
   let adminCtrl = null;
