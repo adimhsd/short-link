@@ -138,6 +138,9 @@
         }
         window.__SHORTLINK_AUTH_HINT__ = hint;
         document.documentElement.setAttribute('data-auth-hint', hint ? 'in' : 'out');
+        var isAdminRoute = window.location.pathname === '/admin' || window.location.pathname === '/admin/';
+        document.documentElement.setAttribute('data-route', isAdminRoute ? 'admin' : 'home');
+        document.documentElement.setAttribute('data-admin-hint', hint && hint.isAdmin === true ? 'yes' : 'no');
       })();
     </script>
   </head>
@@ -216,12 +219,21 @@
                     <span id="menu-avatar-fallback" class="account-avatar-fallback" aria-hidden="true">U</span>
                   </div>
                   <div class="account-meta">
-                    <p id="menu-user-name" class="account-name">Pengguna</p>
+                    <div class="account-name-row">
+                      <p id="menu-user-name" class="account-name">Pengguna</p>
+                      <span id="menu-admin-badge" class="admin-role-badge">SUPER ADMIN</span>
+                    </div>
                     <p id="menu-user-email" class="account-email"></p>
                   </div>
                 </div>
                 <p id="menu-user-stats" class="account-dropdown-stats">0 tautan · 0 klik</p>
                 <div class="account-dropdown-divider" role="separator"></div>
+                <button id="btn-nav-admin" type="button" class="account-menu-item account-menu-admin" role="menuitem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span id="nav-admin-label">Dashboard Admin</span>
+                </button>
                 <button id="btn-logout" type="button" class="account-menu-item account-menu-logout" role="menuitem">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -239,32 +251,54 @@
     <script>
       (function () {
         var hint = window.__SHORTLINK_AUTH_HINT__;
-        if (!hint) return;
-        var initial = ((hint.displayName || hint.email || 'U').trim().slice(0, 1) || 'U').toUpperCase();
-        var navFallback = document.getElementById('nav-avatar-fallback');
-        var menuFallback = document.getElementById('menu-avatar-fallback');
-        var navImg = document.getElementById('nav-avatar-img');
-        var menuImg = document.getElementById('menu-avatar-img');
-        var nameEl = document.getElementById('menu-user-name');
-        var emailEl = document.getElementById('menu-user-email');
-        if (navFallback) navFallback.textContent = initial;
-        if (menuFallback) menuFallback.textContent = initial;
-        if (nameEl) nameEl.textContent = hint.displayName || hint.email || 'Pengguna';
-        if (emailEl) emailEl.textContent = hint.email || '';
-        if (hint.photoURL && navImg && menuImg) {
-          navImg.dataset.src = hint.photoURL;
-          menuImg.dataset.src = hint.photoURL;
-          navImg.src = hint.photoURL;
-          menuImg.src = hint.photoURL;
-          navImg.classList.remove('hidden');
-          menuImg.classList.remove('hidden');
-          if (navFallback) navFallback.classList.add('hidden');
-          if (menuFallback) menuFallback.classList.add('hidden');
+        if (hint) {
+          var initial = ((hint.displayName || hint.email || 'U').trim().slice(0, 1) || 'U').toUpperCase();
+          var navFallback = document.getElementById('nav-avatar-fallback');
+          var menuFallback = document.getElementById('menu-avatar-fallback');
+          var navImg = document.getElementById('nav-avatar-img');
+          var menuImg = document.getElementById('menu-avatar-img');
+          var nameEl = document.getElementById('menu-user-name');
+          var emailEl = document.getElementById('menu-user-email');
+          if (navFallback) navFallback.textContent = initial;
+          if (menuFallback) menuFallback.textContent = initial;
+          if (nameEl) nameEl.textContent = hint.displayName || hint.email || 'Pengguna';
+          if (emailEl) emailEl.textContent = hint.email || '';
+          if (hint.photoURL && navImg && menuImg) {
+            navImg.dataset.src = hint.photoURL;
+            menuImg.dataset.src = hint.photoURL;
+            navImg.src = hint.photoURL;
+            menuImg.src = hint.photoURL;
+            navImg.classList.remove('hidden');
+            menuImg.classList.remove('hidden');
+            if (navFallback) navFallback.classList.add('hidden');
+            if (menuFallback) menuFallback.classList.add('hidden');
+          }
+        }
+        if (document.documentElement.getAttribute('data-route') === 'admin') {
+          var navActive = document.getElementById('nav-active-menu');
+          var navAdminLabel = document.getElementById('nav-admin-label');
+          if (navActive) navActive.textContent = 'Admin';
+          if (navAdminLabel) navAdminLabel.textContent = 'Beranda Saya';
+          document.title = 'Short Link | Dashboard Admin';
         }
       })();
     </script>
 
     <main class="container main-content">
+      <div id="suspended-notice" class="suspended-banner hidden" role="alert">
+        <div>
+          <strong>Akun Anda sedang ditangguhkan</strong>
+          <p id="suspended-notice-text">Akun ini dinonaktifkan sementara oleh administrator. Hubungi administrator jika Anda merasa ini keliru.</p>
+        </div>
+        <button id="btn-dismiss-suspended" type="button" class="icon-btn" aria-label="Tutup pemberitahuan" title="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="home-view">
       <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Pasang aplikasi Short Link">
         <div class="pwa-install-info">
           <img
@@ -487,6 +521,173 @@
           <button id="btn-reset-filter" type="button" class="btn btn-secondary btn-sm">Tampilkan Semua</button>
         </div>
       </section>
+      </div>
+
+      <section id="admin-view" class="admin-view" aria-labelledby="admin-heading">
+        <div id="admin-gate-loading" class="empty-state admin-gate-card">
+          <div class="admin-spinner" aria-hidden="true"></div>
+          <h3>Memeriksa akses administrator...</h3>
+          <p>Mohon tunggu sebentar selagi kami memverifikasi akun Anda.</p>
+        </div>
+
+        <div id="admin-gate-signin" class="empty-state admin-gate-card hidden">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </div>
+          <h3>Login diperlukan untuk Panel Admin</h3>
+          <p>Masuk dengan akun Google Super Admin yang telah terdaftar untuk mengelola pengguna dan memoderasi seluruh tautan.</p>
+          <div class="admin-gate-actions">
+            <button id="btn-admin-signin" type="button" class="btn btn-primary btn-login">
+              <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#FFFFFF" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.83z" />
+                <path fill="#FFFFFF" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24z" opacity="0.9" />
+                <path fill="#FFFFFF" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l4-3.11z" opacity="0.85" />
+                <path fill="#FFFFFF" d="M12 4.76c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.87 8.88 4.76 12 4.76z" opacity="0.95" />
+              </svg>
+              <span>Login</span>
+            </button>
+            <button type="button" class="btn btn-secondary" data-nav-home>Kembali ke Beranda</button>
+          </div>
+        </div>
+
+        <div id="admin-gate-denied" class="empty-state admin-gate-card hidden">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+            </svg>
+          </div>
+          <h3>Akses ditolak</h3>
+          <p>Akun Google yang sedang masuk tidak memiliki izin Super Admin untuk membuka halaman ini.</p>
+          <div class="admin-gate-actions">
+            <button type="button" class="btn btn-primary" data-nav-home>Kembali ke Beranda</button>
+          </div>
+        </div>
+
+        <div id="admin-panel" class="admin-panel hidden">
+          <div class="admin-header">
+            <div>
+              <p class="eyebrow">PANEL SUPER ADMIN</p>
+              <h1 id="admin-heading">Dashboard Administrator</h1>
+              <p class="admin-header-subtitle">Kelola seluruh akun pengguna terdaftar, tinjau aktivitas global, dan moderasi semua tautan singkat.</p>
+            </div>
+            <div class="admin-header-actions">
+              <button id="btn-admin-refresh" type="button" class="btn btn-secondary btn-sm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+                <span>Muat Ulang</span>
+              </button>
+              <button id="btn-admin-back-home" type="button" class="btn btn-primary btn-sm" data-nav-home>Beranda</button>
+            </div>
+          </div>
+
+          <div class="admin-stats-grid">
+            <div class="stat-tile">
+              <span class="stat-label">Total pengguna</span>
+              <span id="admin-stat-users" class="stat-value">0</span>
+              <span id="admin-stat-users-sub" class="stat-sub">0 aktif · 0 ditangguhkan</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Total tautan</span>
+              <span id="admin-stat-links" class="stat-value">0</span>
+              <span id="admin-stat-links-sub" class="stat-sub">0 nonaktif · 0 kedaluwarsa</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Total klik</span>
+              <span id="admin-stat-clicks" class="stat-value">0</span>
+              <span id="admin-stat-clicks-sub" class="stat-sub">Akumulasi seluruh tautan</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Tautan aktif</span>
+              <span id="admin-stat-active" class="stat-value">0</span>
+              <span id="admin-stat-active-sub" class="stat-sub">Siap diakses pengunjung</span>
+            </div>
+          </div>
+
+          <div id="admin-error" class="form-error hidden" role="alert"></div>
+
+          <div class="admin-nav-tabs" role="tablist" aria-label="Menu Dashboard Admin">
+            <button type="button" class="admin-nav-tab active" data-admin-tab="users" role="tab" aria-selected="true">
+              <span>Pengguna Terdaftar</span>
+              <span id="admin-tab-users-count" class="admin-tab-count">0</span>
+            </button>
+            <button type="button" class="admin-nav-tab" data-admin-tab="links" role="tab" aria-selected="false">
+              <span>Semua Tautan</span>
+              <span id="admin-tab-links-count" class="admin-tab-count">0</span>
+            </button>
+          </div>
+
+          <div id="admin-panel-users" class="admin-tab-panel" role="tabpanel">
+            <div class="toolbar">
+              <div class="search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  id="admin-users-search"
+                  type="search"
+                  class="input search-input"
+                  placeholder="Cari nama, email, atau UID pengguna..."
+                  autocomplete="off"
+                />
+              </div>
+              <div class="filter-tabs" role="tablist" aria-label="Filter status pengguna">
+                <button type="button" class="filter-tab active" data-admin-user-filter="all" role="tab" aria-selected="true">Semua</button>
+                <button type="button" class="filter-tab" data-admin-user-filter="active" role="tab" aria-selected="false">Aktif</button>
+                <button type="button" class="filter-tab" data-admin-user-filter="suspended" role="tab" aria-selected="false">Ditangguhkan</button>
+                <button type="button" class="filter-tab" data-admin-user-filter="admin" role="tab" aria-selected="false">Admin</button>
+              </div>
+            </div>
+
+            <div id="admin-users-list" class="admin-list"></div>
+            <div id="admin-users-empty" class="empty-state hidden">
+              <h3>Tidak ada pengguna yang cocok</h3>
+              <p>Belum ada pengguna terdaftar atau ubah kata kunci dan filter status.</p>
+            </div>
+          </div>
+
+          <div id="admin-panel-links" class="admin-tab-panel hidden" role="tabpanel">
+            <div id="admin-owner-filter-bar" class="admin-owner-filter-bar hidden">
+              <span id="admin-owner-filter-label">Menampilkan tautan milik pengguna terpilih.</span>
+              <button id="btn-clear-owner-filter" type="button" class="btn btn-secondary btn-sm">Tampilkan Semua Pemilik</button>
+            </div>
+
+            <div class="toolbar">
+              <div class="search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  id="admin-links-search"
+                  type="search"
+                  class="input search-input"
+                  placeholder="Cari kode, judul, URL tujuan, atau pemilik..."
+                  autocomplete="off"
+                />
+              </div>
+              <div class="filter-tabs" role="tablist" aria-label="Filter status semua tautan">
+                <button type="button" class="filter-tab active" data-admin-link-filter="all" role="tab" aria-selected="true">Semua</button>
+                <button type="button" class="filter-tab" data-admin-link-filter="active" role="tab" aria-selected="false">Aktif</button>
+                <button type="button" class="filter-tab" data-admin-link-filter="inactive" role="tab" aria-selected="false">Nonaktif</button>
+                <button type="button" class="filter-tab" data-admin-link-filter="expired" role="tab" aria-selected="false">Kedaluwarsa</button>
+              </div>
+            </div>
+
+            <div id="admin-links-list" class="admin-list"></div>
+            <div id="admin-links-empty" class="empty-state hidden">
+              <h3>Tidak ada tautan yang cocok</h3>
+              <p>Belum ada tautan yang sesuai dengan filter atau kata kunci pencarian.</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">
@@ -643,6 +844,81 @@
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" data-close-modal="modal-delete">Batal</button>
             <button id="btn-confirm-delete" type="button" class="btn btn-danger">Ya, Hapus</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin User Status (Suspend / Reactivate) Modal -->
+    <div id="modal-admin-user-status" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-status-modal-title">
+      <div class="modal-panel modal-sm">
+        <div class="modal-header">
+          <h3 id="admin-status-modal-title">Tangguhkan pengguna ini?</h3>
+          <button type="button" class="icon-btn modal-close" data-close-modal="modal-admin-user-status" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body form-stack">
+          <p id="admin-status-user-label" class="delete-copy"></p>
+          <div id="admin-status-reason-group" class="field-group">
+            <label for="admin-suspend-reason" class="field-label">Alasan penangguhan <span class="label-opt">(opsional)</span></label>
+            <textarea
+              id="admin-suspend-reason"
+              class="input textarea-input"
+              maxlength="200"
+              placeholder="Opsional: alasan penangguhan untuk ditampilkan kepada pengguna..."
+            ></textarea>
+          </div>
+          <label class="toggle-row" for="admin-status-cascade-links">
+            <input id="admin-status-cascade-links" type="checkbox" checked />
+            <span id="admin-status-cascade-label">Sekaligus nonaktifkan semua tautan aktif milik pengguna ini</span>
+          </label>
+          <div id="admin-status-error" class="form-error hidden" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" data-close-modal="modal-admin-user-status">Batal</button>
+            <button id="btn-confirm-admin-status" type="button" class="btn btn-danger">Tangguhkan Akun</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin Delete User Modal -->
+    <div id="modal-admin-delete-user" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-delete-user-title">
+      <div class="modal-panel modal-sm">
+        <div class="modal-header">
+          <h3 id="admin-delete-user-title">Hapus pengguna &amp; semua datanya?</h3>
+          <button type="button" class="icon-btn modal-close" data-close-modal="modal-admin-delete-user" aria-label="Tutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body form-stack">
+          <p class="delete-copy">
+            Pengguna <strong id="admin-delete-user-label" class="mono-inline"></strong> akan dihapus beserta seluruh data tautan miliknya.
+          </p>
+          <p id="admin-delete-user-stats" class="admin-stats-modal-summary"></p>
+          <label class="toggle-row" for="admin-delete-block-reentry">
+            <input id="admin-delete-block-reentry" type="checkbox" />
+            <span>Blokir permanen agar akun tidak dapat login atau membuat tautan lagi</span>
+          </label>
+          <div id="admin-delete-reason-group" class="field-group hidden">
+            <label for="admin-delete-reason" class="field-label">Alasan pemblokiran <span class="label-opt">(opsional)</span></label>
+            <textarea
+              id="admin-delete-reason"
+              class="input textarea-input"
+              maxlength="200"
+              placeholder="Opsional: alasan pemblokiran..."
+            ></textarea>
+          </div>
+          <div id="admin-delete-error" class="form-error hidden" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" data-close-modal="modal-admin-delete-user">Batal</button>
+            <button id="btn-confirm-admin-delete-user" type="button" class="btn btn-danger">Ya, Hapus Pengguna</button>
           </div>
         </div>
       </div>

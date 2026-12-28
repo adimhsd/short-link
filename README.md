@@ -11,6 +11,7 @@ Aplikasi pemendek tautan (URL shortener) dengan kode kustom, kode QR siap unduh,
 - **Manajemen real-time** — pencarian, filter status (`Semua`, `Aktif`, `Nonaktif`), tombol aktif/nonaktif cepat, edit, dan hapus dengan konfirmasi.
 - **Tema Ubuntu Yaru** — tombol ubah tema Dark/Light yang tersimpan di `localStorage` (`adi_lp_theme`).
 - **Autentikasi Google** — isolasi data per pemilik menggunakan Firebase Auth dan aturan keamanan Firestore.
+- **Dashboard Super Admin (`/admin`)** — manajemen seluruh pengguna terdaftar (tangguhkan/aktifkan kembali/hapus beserta blokir permanen), ringkasan statistik global, serta moderasi penuh seluruh tautan singkat.
 
 ## Teknologi
 
@@ -49,11 +50,12 @@ bun run dev
 # Pangkas devDependencies sebelum upload --no-build
 rm -rf node_modules && bun install --production
 
-# Deploy sumber ke Cloud Run
+# Deploy sumber ke Cloud Run (pisahkan beberapa email admin dengan tanda titik koma)
 CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy ringkas \
   --source . --no-build --base-image=nodejs22 --run-upload \
   --region=asia-east1 --allow-unauthenticated \
-  --max=1 --no-cpu-boost --quiet
+  --max=1 --no-cpu-boost \
+  --set-env-vars="ADMIN_EMAILS=admin1@example.com;admin2@example.com" --quiet
 ```
 
 ## Lisensi & Kredit

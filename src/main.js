@@ -26,10 +26,15 @@ import {
   normalizeLocalhost,
   OperationType,
 } from './firebase.js';
+import { createAdminController } from './admin.js';
 
 const standaloneUrl = normalizeLocalhost();
 
 if (standaloneUrl) {
+  function isAdminPath() {
+    return window.location.pathname === '/admin' || window.location.pathname === '/admin/';
+  }
+
   const SLUG_REGEX = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
   const RESERVED_SLUGS = new Set([
     'api',
@@ -56,8 +61,11 @@ if (standaloneUrl) {
   const SLUG_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 
   const state = {
+    route: isAdminPath() ? 'admin' : 'home',
     user: null,
     authResolved: false,
+    sessionSynced: false,
+    isAdmin: false,
     links: [],
     clickEvents: [],
     filter: 'all',
@@ -66,12 +74,15 @@ if (standaloneUrl) {
     activeQrSvg: '',
     activeEditSlug: null,
     activeDeleteSlug: null,
+    editMode: 'user',
+    deleteMode: 'user',
     lastCreatedLink: null,
     unsubLinks: null,
     unsubEvents: null,
   };
 
   // DOM refs
+  const brandLink = document.querySelector('.brand');
   const navActiveMenu = document.getElementById('nav-active-menu');
   const btnSignIn = document.getElementById('btn-signin');
   const accountMenuWrap = document.getElementById('account-menu-wrap');
@@ -84,7 +95,12 @@ if (standaloneUrl) {
   const menuUserName = document.getElementById('menu-user-name');
   const menuUserEmail = document.getElementById('menu-user-email');
   const menuUserStats = document.getElementById('menu-user-stats');
+  const btnNavAdmin = document.getElementById('btn-nav-admin');
+  const navAdminLabel = document.getElementById('nav-admin-label');
   const btnLogout = document.getElementById('btn-logout');
+  const suspendedNotice = document.getElementById('suspended-notice');
+  const suspendedNoticeText = document.getElementById('suspended-notice-text');
+  const btnDismissSuspended = document.getElementById('btn-dismiss-suspended');
   const authNotice = document.getElementById('auth-notice');
   const authNoticeTitle = document.getElementById('auth-notice-title');
   const authNoticeText = document.getElementById('auth-notice-text');
@@ -115,7 +131,7 @@ if (standaloneUrl) {
   const statActiveLinks = document.getElementById('stat-active-links');
   const toolbar = document.getElementById('toolbar');
   const inputSearch = document.getElementById('input-search');
-  const filterTabs = Array.from(document.querySelectorAll('.filter-tab'));
+  const filterTabs = Array.from(document.querySelectorAll('#toolbar .filter-tab'));
   const linksError = document.getElementById('links-error');
   const linksList = document.getElementById('links-list');
   const emptySignedOut = document.getElementById('empty-signed-out');
@@ -278,7 +294,9 @@ if (standaloneUrl) {
     if (!trimmed) {
       return { url: '', error: 'Masukkan URL tujuan terlebih dahulu.' };
     }
-    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const candidate = /^https?:\/\//i.test(trimmed)
+      ? trimmed.replace(/^https?:\/\//i, (m) => m.toLowerCase())
+      : `https://${trimmed}`;
     if (candidate.length < 10 || candidate.length > 2048) {
       return { url: '', error: 'Panjang URL tujuan harus antara 10 hingga 2048 karakter.' };
     }
@@ -324,9 +342,16 @@ if (standaloneUrl) {
     return Timestamp.fromDate(endOfDay);
   }
 
+  function toDateObj(ts) {
+    if (!ts) return null;
+    if (typeof ts.toDate === 'function') return ts.toDate();
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) return new Date(ts);
+    return null;
+  }
+
   function toDateInputValue(ts) {
-    if (!ts || typeof ts.toDate !== 'function') return '';
-    const d = ts.toDate();
+    const d = toDateObj(ts);
+    if (!d) return '';
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
@@ -336,27 +361,30 @@ if (standaloneUrl) {
   function timestampMillis(ts) {
     if (!ts) return 0;
     if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) return ts;
     return 0;
   }
 
   function formatDateShort(ts) {
-    if (!ts || typeof ts.toDate !== 'function') return '—';
+    const d = toDateObj(ts);
+    if (!d) return '—';
     return new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
-    }).format(ts.toDate());
+    }).format(d);
   }
 
   function formatDateTime(ts) {
-    if (!ts || typeof ts.toDate !== 'function') return 'Belum ada';
+    const d = toDateObj(ts);
+    if (!d) return 'Belum ada';
     return new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-    }).format(ts.toDate());
+    }).format(d);
   }
 
   function isLinkExpired(link) {
@@ -410,7 +438,18 @@ if (standaloneUrl) {
     document.title = `Short Link | ${titleLabel}`;
   }
 
+  let adminCtrl = null;
+
+  function getAllModals() {
+    const base = [modalQr, modalAnalytics, modalEdit, modalDelete];
+    return adminCtrl ? [...base, ...adminCtrl.modals] : base;
+  }
+
   function restoreActiveFilterLabel() {
+    if (state.route === 'admin') {
+      updateActiveSection('Admin', 'Dashboard Admin');
+      return;
+    }
     const label = getFilterLabel(state.filter);
     const title =
       state.filter === 'all'
@@ -436,6 +475,29 @@ if (standaloneUrl) {
     }
   }
 
+  function navigateTo(route, { push = true } = {}) {
+    const target = route === 'admin' ? 'admin' : 'home';
+    state.route = target;
+    document.documentElement.setAttribute('data-route', target);
+    if (navAdminLabel) {
+      navAdminLabel.textContent = target === 'admin' ? 'Beranda Saya' : 'Dashboard Admin';
+    }
+    if (push) {
+      const targetPath = target === 'admin' ? '/admin' : '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ route: target }, '', targetPath);
+      }
+    }
+    closeAccountDropdown();
+    restoreActiveFilterLabel();
+    if (target === 'admin' && adminCtrl) {
+      adminCtrl.renderGate();
+      if (state.user && state.isAdmin) {
+        adminCtrl.loadOverview();
+      }
+    }
+  }
+
   function openModal(modal, sectionLabel = null) {
     closeAccountDropdown();
     modal.classList.remove('hidden');
@@ -445,10 +507,9 @@ if (standaloneUrl) {
   }
 
   function closeModal(modal) {
+    if (!modal) return;
     modal.classList.add('hidden');
-    const anyOpen = [modalQr, modalAnalytics, modalEdit, modalDelete].some(
-      (m) => !m.classList.contains('hidden')
-    );
+    const anyOpen = getAllModals().some((m) => m && !m.classList.contains('hidden'));
     if (!anyOpen) {
       restoreActiveFilterLabel();
     }
@@ -476,7 +537,7 @@ if (standaloneUrl) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeAccountDropdown();
-      [modalQr, modalAnalytics, modalEdit, modalDelete].forEach((m) => closeModal(m));
+      getAllModals().forEach((m) => closeModal(m));
     }
   });
 
@@ -523,7 +584,8 @@ if (standaloneUrl) {
     fallbackEl.classList.add('hidden');
   }
 
-  function saveAuthUiHint(user) {
+  function saveAuthUiHint(user, isAdmin = false) {
+    document.documentElement.setAttribute('data-admin-hint', user && isAdmin ? 'yes' : 'no');
     try {
       if (!user) {
         localStorage.removeItem('shortlink_auth_ui');
@@ -533,6 +595,7 @@ if (standaloneUrl) {
         'shortlink_auth_ui',
         JSON.stringify({
           signedIn: true,
+          isAdmin: Boolean(isAdmin),
           displayName: user.displayName || '',
           email: user.email || '',
           photoURL: user.photoURL || '',
@@ -545,7 +608,7 @@ if (standaloneUrl) {
 
   function renderAuthArea(user) {
     closeAccountDropdown();
-    saveAuthUiHint(user);
+    saveAuthUiHint(user, user ? state.isAdmin : false);
     document.documentElement.setAttribute('data-auth-hint', user ? 'in' : 'out');
 
     if (!user) {
@@ -1014,7 +1077,7 @@ if (standaloneUrl) {
     }
   }
 
-  function openAnalyticsModal(link) {
+  function openAnalyticsModal(link, customEvents = null) {
     const status = getLinkStatus(link);
     analyticsSubtitle.textContent = displayShortUrl(link.slug);
     analyticsTotalClicks.textContent = (Number(link.clickCount) || 0).toLocaleString('id-ID');
@@ -1022,9 +1085,12 @@ if (standaloneUrl) {
     analyticsStatusBadge.className = `status-badge ${status.cls}`;
     analyticsStatusBadge.textContent = status.label;
 
-    const events = state.clickEvents
-      .filter((ev) => ev.slug === link.slug)
-      .sort((a, b) => timestampMillis(b.clickedAt) - timestampMillis(a.clickedAt));
+    const sourceEvents = Array.isArray(customEvents)
+      ? customEvents
+      : state.clickEvents.filter((ev) => ev.slug === link.slug);
+    const events = [...sourceEvents].sort(
+      (a, b) => timestampMillis(b.clickedAt) - timestampMillis(a.clickedAt)
+    );
 
     const deviceMap = new Map();
     const refMap = new Map();
@@ -1086,7 +1152,8 @@ if (standaloneUrl) {
     openModal(modalAnalytics, 'Analitik');
   }
 
-  function openEditModal(link) {
+  function openEditModal(link, mode = 'user') {
+    state.editMode = mode;
     state.activeEditSlug = link.slug;
     editSlugDisplay.value = displayShortUrl(link.slug);
     editTargetUrl.value = link.targetUrl;
@@ -1097,12 +1164,42 @@ if (standaloneUrl) {
     openModal(modalEdit, 'Edit Tautan');
   }
 
-  function openDeleteModal(link) {
+  function openDeleteModal(link, mode = 'user') {
+    state.deleteMode = mode;
     state.activeDeleteSlug = link.slug;
     deleteSlugLabel.textContent = `/${link.slug}`;
     setInlineError(deleteError, '');
     openModal(modalDelete, 'Hapus Tautan');
   }
+
+  adminCtrl = createAdminController({
+    state,
+    getAuthToken: async () => (state.user ? state.user.getIdToken() : ''),
+    signInWithGoogle,
+    navigateTo,
+    openModal,
+    closeModal,
+    openQrModal,
+    openAnalyticsModal,
+    openEditModal,
+    openDeleteModal,
+    copyToClipboard,
+    showToast,
+    setInlineError,
+    shortUrlFor,
+    displayShortUrl,
+    formatDateShort,
+    formatDateTime,
+    getLinkStatus,
+    isLinkExpired,
+    fallbackTitle,
+  });
+
+  adminCtrl.modals.forEach((modal) => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal(modal);
+    });
+  });
 
   btnClearEditExpires.addEventListener('click', () => {
     editExpires.value = '';
@@ -1123,21 +1220,38 @@ if (standaloneUrl) {
     btnSaveEdit.disabled = true;
     btnSaveEdit.textContent = 'Menyimpan...';
     const slug = state.activeEditSlug;
+    const isAdminEdit = state.editMode === 'admin';
     try {
-      await updateDoc(doc(db, 'links', slug), {
-        targetUrl,
-        title: editTitle.value.trim().slice(0, 120),
-        isActive: Boolean(editActive.checked),
-        expiresAt: parseExpiryDate(editExpires.value),
-        updatedAt: serverTimestamp(),
-      });
-      closeModal(modalEdit);
-      showToast('Perubahan tautan tersimpan.');
+      if (isAdminEdit) {
+        const parsedExpiry = parseExpiryDate(editExpires.value);
+        await adminCtrl.saveEditedLink(slug, {
+          targetUrl,
+          title: editTitle.value.trim().slice(0, 120),
+          isActive: Boolean(editActive.checked),
+          expiresAtMs: parsedExpiry ? parsedExpiry.toMillis() : null,
+        });
+        closeModal(modalEdit);
+        showToast('Tautan berhasil diperbarui oleh admin.');
+      } else {
+        await updateDoc(doc(db, 'links', slug), {
+          targetUrl,
+          title: editTitle.value.trim().slice(0, 120),
+          isActive: Boolean(editActive.checked),
+          expiresAt: parseExpiryDate(editExpires.value),
+          updatedAt: serverTimestamp(),
+        });
+        closeModal(modalEdit);
+        showToast('Perubahan tautan tersimpan.');
+      }
     } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.UPDATE, `links/${slug}`);
-      } catch {
-        setInlineError(editError, 'Gagal menyimpan perubahan. Silakan coba lagi.');
+      if (isAdminEdit) {
+        setInlineError(editError, err.message || 'Gagal menyimpan perubahan. Silakan coba lagi.');
+      } else {
+        try {
+          handleFirestoreError(err, OperationType.UPDATE, `links/${slug}`);
+        } catch {
+          setInlineError(editError, 'Gagal menyimpan perubahan. Silakan coba lagi.');
+        }
       }
     } finally {
       btnSaveEdit.disabled = false;
@@ -1150,19 +1264,34 @@ if (standaloneUrl) {
     setInlineError(deleteError, '');
     btnConfirmDelete.disabled = true;
     const slug = state.activeDeleteSlug;
+    const isAdminDelete = state.deleteMode === 'admin';
     try {
-      await deleteDoc(doc(db, 'links', slug));
-      if (state.lastCreatedLink?.slug === slug) {
-        resultCard.classList.add('hidden');
-        state.lastCreatedLink = null;
+      if (isAdminDelete) {
+        await adminCtrl.deleteLink(slug);
+        if (state.lastCreatedLink?.slug === slug) {
+          resultCard.classList.add('hidden');
+          state.lastCreatedLink = null;
+        }
+        closeModal(modalDelete);
+        showToast('Tautan berhasil dihapus oleh admin.');
+      } else {
+        await deleteDoc(doc(db, 'links', slug));
+        if (state.lastCreatedLink?.slug === slug) {
+          resultCard.classList.add('hidden');
+          state.lastCreatedLink = null;
+        }
+        closeModal(modalDelete);
+        showToast('Tautan berhasil dihapus.');
       }
-      closeModal(modalDelete);
-      showToast('Tautan berhasil dihapus.');
     } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.DELETE, `links/${slug}`);
-      } catch {
-        setInlineError(deleteError, 'Gagal menghapus tautan. Silakan coba lagi.');
+      if (isAdminDelete) {
+        setInlineError(deleteError, err.message || 'Gagal menghapus tautan. Silakan coba lagi.');
+      } else {
+        try {
+          handleFirestoreError(err, OperationType.DELETE, `links/${slug}`);
+        } catch {
+          setInlineError(deleteError, 'Gagal menghapus tautan. Silakan coba lagi.');
+        }
       }
     } finally {
       btnConfirmDelete.disabled = false;
@@ -1211,6 +1340,36 @@ if (standaloneUrl) {
     renderLinks();
   });
 
+  if (brandLink) {
+    brandLink.addEventListener('click', (e) => {
+      if (state.route === 'admin') {
+        e.preventDefault();
+        navigateTo('home');
+      }
+    });
+  }
+
+  if (btnNavAdmin) {
+    btnNavAdmin.addEventListener('click', () => {
+      navigateTo(state.route === 'admin' ? 'home' : 'admin');
+    });
+  }
+
+  if (btnDismissSuspended && suspendedNotice) {
+    btnDismissSuspended.addEventListener('click', () => {
+      suspendedNotice.classList.add('hidden');
+    });
+  }
+
+  window.addEventListener('popstate', () => {
+    navigateTo(isAdminPath() ? 'admin' : 'home', { push: false });
+  });
+
+  if (state.route === 'admin') {
+    restoreActiveFilterLabel();
+    adminCtrl.renderGate();
+  }
+
   // Persistent auth & account menu wiring
   if (btnSignIn) {
     btnSignIn.addEventListener('click', () => signInWithGoogle());
@@ -1224,26 +1383,20 @@ if (standaloneUrl) {
   if (btnLogout) {
     btnLogout.addEventListener('click', async () => {
       closeAccountDropdown();
-      saveAuthUiHint(null);
+      state.isAdmin = false;
+      state.sessionSynced = false;
+      saveAuthUiHint(null, false);
       document.documentElement.setAttribute('data-auth-hint', 'out');
+      document.documentElement.setAttribute('data-admin-hint', 'no');
+      adminCtrl.reset();
       await signOut(auth);
       resultCard.classList.add('hidden');
+      adminCtrl.renderGate();
       showToast('Anda telah logout.');
     });
   }
 
-  onAuthStateChanged(auth, (user) => {
-    clearListeners();
-    state.authResolved = true;
-    state.user = user;
-    state.links = [];
-    state.clickEvents = [];
-    setInlineError(linksError, '');
-    renderAuthArea(user);
-    renderLinks();
-
-    if (!user) return;
-
+  function startUserListeners(user) {
     const linksQuery = query(
       collection(db, 'links'),
       where('ownerId', '==', user.uid),
@@ -1279,6 +1432,88 @@ if (standaloneUrl) {
         handleFirestoreError(err, OperationType.LIST, 'clickEvents');
       }
     );
+  }
+
+  async function syncUserSession(user) {
+    let data = null;
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch('/api/session/sync', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        data = await res.json();
+      }
+    } catch {
+      data = null;
+    }
+
+    if (state.user?.uid !== user.uid) return;
+
+    if (data && data.isSuspended === true) {
+      clearListeners();
+      state.isAdmin = false;
+      state.sessionSynced = true;
+      state.links = [];
+      state.clickEvents = [];
+      saveAuthUiHint(null, false);
+      document.documentElement.setAttribute('data-auth-hint', 'out');
+      document.documentElement.setAttribute('data-admin-hint', 'no');
+      if (suspendedNoticeText) {
+        suspendedNoticeText.textContent =
+          data.suspendedReason ||
+          'Akun Anda sedang ditangguhkan oleh administrator. Hubungi administrator jika Anda merasa ini keliru.';
+      }
+      if (suspendedNotice) suspendedNotice.classList.remove('hidden');
+      resultCard.classList.add('hidden');
+      if (state.route === 'admin') {
+        navigateTo('home');
+      }
+      await signOut(auth);
+      return;
+    }
+
+    if (suspendedNotice) suspendedNotice.classList.add('hidden');
+    state.isAdmin = Boolean(data?.isAdmin);
+    state.sessionSynced = true;
+    saveAuthUiHint(user, state.isAdmin);
+    adminCtrl.renderGate();
+
+    if (state.route === 'admin' && state.isAdmin) {
+      adminCtrl.loadOverview();
+    }
+
+    startUserListeners(user);
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    clearListeners();
+    state.authResolved = true;
+    state.user = user;
+    state.links = [];
+    state.clickEvents = [];
+    setInlineError(linksError, '');
+
+    if (!user) {
+      state.isAdmin = false;
+      state.sessionSynced = false;
+      document.documentElement.setAttribute('data-admin-hint', 'no');
+      renderAuthArea(null);
+      renderLinks();
+      adminCtrl.reset();
+      adminCtrl.renderGate();
+      return;
+    }
+
+    state.sessionSynced = false;
+    renderAuthArea(user);
+    renderLinks();
+    adminCtrl.renderGate();
+    syncUserSession(user);
   });
 
   // PWA Service Worker registration

@@ -20,15 +20,30 @@ rules_version = '2';
 //   device: string (desktop | mobile | tablet | bot)
 //   clickedAt: timestamp
 //
+// Collection users (ID: Firebase Auth UID, backend Admin SDK only) ->
+//   uid: string (1-128 chars)
+//   email: string (<= 320 chars)
+//   displayName: string (<= 120 chars)
+//   photoURL: string (<= 500 chars)
+//   isSuspended: bool
+//   suspendedReason: string (<= 200 chars)
+//   suspendedAt: timestamp | null
+//   suspendedBy: string (<= 320 chars)
+//   createdAt: timestamp
+//   lastLoginAt: timestamp
+//   updatedAt: timestamp
+//
 // Access Matrix:
 // Collection links ->
 //   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
-//   create: authenticated owner only with safe initial values (clickCount == 0, lastClickedAt == null, isActive == true)
-//   update: authenticated owner only; mutable fields restricted to targetUrl, title, isActive, expiresAt, updatedAt
-//   delete: authenticated owner only
+//   create: authenticated non-suspended owner only with safe initial values (clickCount == 0, lastClickedAt == null, isActive == true)
+//   update: authenticated non-suspended owner only; mutable fields restricted to targetUrl, title, isActive, expiresAt, updatedAt
+//   delete: authenticated non-suspended owner only
 // Collection clickEvents ->
 //   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
 //   create, update, delete: denied (backend Admin SDK only)
+// Collection users ->
+//   read, write: denied to clients (backend Admin SDK only; referenced by rules via isNotSuspended())
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -38,6 +53,11 @@ service cloud.firestore {
 
     function isOwner(ownerId) {
       return isAuthenticated() && request.auth.uid == ownerId;
+    }
+
+    function isNotSuspended() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuspended', false) == false;
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -124,6 +144,7 @@ service cloud.firestore {
       allow get, list: if isOwner(resource.data.ownerId);
 
       allow create: if isAuthenticated()
+        && isNotSuspended()
         && isValidLink(request.resource.data, slug)
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.clickCount == 0
@@ -133,6 +154,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
 
       allow update: if isOwner(resource.data.ownerId)
+        && isNotSuspended()
         && isValidLink(request.resource.data, slug)
         && areImmutableFieldsUnchanged([
           'slug',
@@ -150,12 +172,17 @@ service cloud.firestore {
         ])
         && request.resource.data.updatedAt == request.time;
 
-      allow delete: if isOwner(resource.data.ownerId);
+      allow delete: if isOwner(resource.data.ownerId)
+        && isNotSuspended();
     }
 
     match /clickEvents/{eventId} {
       allow get, list: if isOwner(resource.data.ownerId);
       allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
     }
   }
 }

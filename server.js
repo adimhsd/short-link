@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +36,105 @@ const RESERVED_SLUGS = new Set([
   'logout',
   'admin',
 ]);
+
+const ADMIN_EMAILS = new Set(
+  String(process.env.ADMIN_EMAILS || '')
+    .split(/[,;\s]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+function isAdminEmail(email) {
+  const normalized = String(email || '').trim().toLowerCase();
+  return normalized.length > 0 && ADMIN_EMAILS.has(normalized);
+}
+
+function isAdminToken(decoded) {
+  return decoded?.email_verified === true && isAdminEmail(decoded?.email);
+}
+
+function isValidUid(uid) {
+  return typeof uid === 'string' && uid.length > 0 && uid.length <= 128 && !uid.includes('/');
+}
+
+function toMillis(ts) {
+  if (!ts) return null;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts === 'number' && Number.isFinite(ts)) return ts;
+  return null;
+}
+
+function serializeLinkDoc(slug, data, ownerMeta = null) {
+  const ownerId = typeof data?.ownerId === 'string' ? data.ownerId : '';
+  return {
+    slug,
+    targetUrl: typeof data?.targetUrl === 'string' ? data.targetUrl : '',
+    title: typeof data?.title === 'string' ? data.title : '',
+    ownerId,
+    ownerEmail: ownerMeta ? ownerMeta.email || '' : '',
+    ownerName: ownerMeta ? ownerMeta.displayName || '' : '',
+    ownerSuspended: ownerMeta ? Boolean(ownerMeta.isSuspended) : false,
+    isActive: Boolean(data?.isActive),
+    clickCount: Number(data?.clickCount) || 0,
+    lastClickedAtMs: toMillis(data?.lastClickedAt),
+    expiresAtMs: toMillis(data?.expiresAt),
+    createdAtMs: toMillis(data?.createdAt),
+    updatedAtMs: toMillis(data?.updatedAt),
+  };
+}
+
+async function deleteDocsInBatches(docs) {
+  for (let i = 0; i < docs.length; i += 400) {
+    const batch = adminDb.batch();
+    const chunk = docs.slice(i, i + 400);
+    for (const docSnap of chunk) {
+      batch.delete(docSnap.ref);
+    }
+    await batch.commit();
+  }
+}
+
+async function updateDocsInBatches(docs, patch) {
+  for (let i = 0; i < docs.length; i += 400) {
+    const batch = adminDb.batch();
+    const chunk = docs.slice(i, i + 400);
+    for (const docSnap of chunk) {
+      batch.update(docSnap.ref, patch);
+    }
+    await batch.commit();
+  }
+}
+
+function extractBearerToken(req) {
+  const authHeader = req.get('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return '';
+  return authHeader.slice(7).trim();
+}
+
+async function verifyRequestUser(req, res) {
+  const idToken = extractBearerToken(req);
+  if (!idToken) {
+    res.status(401).json({ error: 'Autentikasi diperlukan.' });
+    return null;
+  }
+  try {
+    return await adminAuth.verifyIdToken(idToken);
+  } catch {
+    res.status(401).json({ error: 'Sesi masuk tidak valid atau kedaluwarsa.' });
+    return null;
+  }
+}
+
+async function requireAdmin(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  const decoded = await verifyRequestUser(req, res);
+  if (!decoded) return;
+  if (!isAdminToken(decoded)) {
+    return res.status(403).json({ error: 'Akses ditolak. Hanya Super Admin yang diizinkan.' });
+  }
+  req.adminUser = decoded;
+  next();
+}
 
 function escapeHtml(input) {
   return String(input)
@@ -248,24 +347,98 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(express.json({ limit: '32kb' }));
+
 app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-app.get('/api/slugs/:slug/availability', async (req, res) => {
-  const authHeader = req.get('authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Autentikasi diperlukan.' });
-  }
-  const idToken = authHeader.slice(7).trim();
-  if (!idToken) {
-    return res.status(401).json({ error: 'Token tidak valid.' });
+app.post('/api/session/sync', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const decoded = await verifyRequestUser(req, res);
+  if (!decoded) return;
+
+  const uid = decoded.uid;
+  if (!isValidUid(uid)) {
+    return res.status(400).json({ error: 'ID pengguna tidak valid.' });
   }
 
+  const email = String(decoded.email || '').trim().toLowerCase().slice(0, 320);
+  const displayName = String(decoded.name || '').trim().slice(0, 120);
+  const photoURL = String(decoded.picture || '').trim().slice(0, 500);
+  const isAdmin = isAdminToken(decoded);
+
   try {
-    await adminAuth.verifyIdToken(idToken);
-  } catch {
-    return res.status(401).json({ error: 'Sesi masuk tidak valid atau kedaluwarsa.' });
+    const userRef = adminDb.collection('users').doc(uid);
+    const snap = await userRef.get();
+
+    let isSuspended = false;
+    let suspendedReason = '';
+
+    if (!snap.exists) {
+      await userRef.set({
+        uid,
+        email,
+        displayName,
+        photoURL,
+        isSuspended: false,
+        suspendedReason: '',
+        suspendedAt: null,
+        suspendedBy: '',
+        createdAt: FieldValue.serverTimestamp(),
+        lastLoginAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } else {
+      const existing = snap.data() || {};
+      const existingSuspended = Boolean(existing.isSuspended);
+      isSuspended = isAdmin ? false : existingSuspended;
+      suspendedReason = isSuspended ? String(existing.suspendedReason || '').slice(0, 200) : '';
+
+      const updateData = {
+        uid,
+        email,
+        displayName,
+        photoURL,
+        lastLoginAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (isAdmin && existingSuspended) {
+        updateData.isSuspended = false;
+        updateData.suspendedReason = '';
+        updateData.suspendedAt = null;
+        updateData.suspendedBy = '';
+      }
+      await userRef.set(updateData, { merge: true });
+    }
+
+    return res.status(200).json({
+      uid,
+      email,
+      isAdmin,
+      isSuspended,
+      suspendedReason,
+    });
+  } catch (err) {
+    console.error('Session sync failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal menyinkronkan sesi pengguna.' });
+  }
+});
+
+app.get('/api/slugs/:slug/availability', async (req, res) => {
+  const decoded = await verifyRequestUser(req, res);
+  if (!decoded) return;
+
+  try {
+    if (!isAdminToken(decoded) && isValidUid(decoded.uid)) {
+      const userSnap = await adminDb.collection('users').doc(decoded.uid).get();
+      if (userSnap.exists && userSnap.data()?.isSuspended === true) {
+        return res.status(403).json({ error: 'Akun Anda sedang ditangguhkan oleh administrator.' });
+      }
+    }
+  } catch (err) {
+    console.error('User suspension check failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memverifikasi status akun.' });
   }
 
   const normalizedSlug = String(req.params.slug || '').trim().toLowerCase();
@@ -295,6 +468,433 @@ app.get('/api/slugs/:slug/availability', async (req, res) => {
   }
 });
 
+// Super Admin API routes
+app.get('/api/admin/overview', requireAdmin, async (req, res) => {
+  try {
+    const [usersSnap, linksSnap] = await Promise.all([
+      adminDb.collection('users').get(),
+      adminDb.collection('links').get(),
+    ]);
+
+    const now = Date.now();
+    const userMap = new Map();
+
+    for (const docSnap of usersSnap.docs) {
+      const d = docSnap.data() || {};
+      const uid = docSnap.id;
+      const email = String(d.email || '').trim().toLowerCase();
+      userMap.set(uid, {
+        uid,
+        email,
+        displayName: String(d.displayName || ''),
+        photoURL: String(d.photoURL || ''),
+        isSuspended: Boolean(d.isSuspended),
+        suspendedReason: String(d.suspendedReason || ''),
+        suspendedAtMs: toMillis(d.suspendedAt),
+        suspendedBy: String(d.suspendedBy || ''),
+        createdAtMs: toMillis(d.createdAt),
+        lastLoginAtMs: toMillis(d.lastLoginAt),
+        updatedAtMs: toMillis(d.updatedAt),
+        synced: true,
+        isAdmin: isAdminEmail(email),
+        isSelf: uid === req.adminUser.uid,
+        linkCount: 0,
+        activeLinkCount: 0,
+        totalClicks: 0,
+      });
+    }
+
+    const links = [];
+    let totalClicks = 0;
+    let activeLinks = 0;
+    let inactiveLinks = 0;
+    let expiredLinks = 0;
+
+    for (const docSnap of linksSnap.docs) {
+      const d = docSnap.data() || {};
+      const slug = docSnap.id;
+      const ownerId = typeof d.ownerId === 'string' ? d.ownerId : '';
+      const clickCount = Number(d.clickCount) || 0;
+      const expiresAtMs = toMillis(d.expiresAt);
+      const isExpired = Boolean(expiresAtMs && expiresAtMs <= now);
+      const isActive = Boolean(d.isActive);
+
+      totalClicks += clickCount;
+      if (!isActive) {
+        inactiveLinks += 1;
+      } else if (isExpired) {
+        expiredLinks += 1;
+      } else {
+        activeLinks += 1;
+      }
+
+      if (ownerId) {
+        if (!userMap.has(ownerId)) {
+          userMap.set(ownerId, {
+            uid: ownerId,
+            email: '',
+            displayName: '',
+            photoURL: '',
+            isSuspended: false,
+            suspendedReason: '',
+            suspendedAtMs: null,
+            suspendedBy: '',
+            createdAtMs: null,
+            lastLoginAtMs: null,
+            updatedAtMs: null,
+            synced: false,
+            isAdmin: false,
+            isSelf: ownerId === req.adminUser.uid,
+            linkCount: 0,
+            activeLinkCount: 0,
+            totalClicks: 0,
+          });
+        }
+        const ownerRecord = userMap.get(ownerId);
+        ownerRecord.linkCount += 1;
+        if (isActive && !isExpired) ownerRecord.activeLinkCount += 1;
+        ownerRecord.totalClicks += clickCount;
+      }
+
+      const ownerMeta = ownerId ? userMap.get(ownerId) : null;
+      links.push(serializeLinkDoc(slug, d, ownerMeta));
+    }
+
+    const users = Array.from(userMap.values()).sort((a, b) => {
+      const aTime = a.lastLoginAtMs || a.createdAtMs || 0;
+      const bTime = b.lastLoginAtMs || b.createdAtMs || 0;
+      return bTime - aTime;
+    });
+
+    links.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+    let suspendedUsers = 0;
+    for (const u of users) {
+      if (u.isSuspended) suspendedUsers += 1;
+    }
+
+    return res.status(200).json({
+      stats: {
+        totalUsers: users.length,
+        activeUsers: users.length - suspendedUsers,
+        suspendedUsers,
+        totalLinks: links.length,
+        activeLinks,
+        inactiveLinks,
+        expiredLinks,
+        totalClicks,
+      },
+      users,
+      links,
+      fetchedAtMs: now,
+    });
+  } catch (err) {
+    console.error('Admin overview failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memuat data dashboard admin.' });
+  }
+});
+
+app.get('/api/admin/links/:slug/analytics', requireAdmin, async (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!SLUG_REGEX.test(slug)) {
+    return res.status(400).json({ error: 'Format kode singkat tidak valid.' });
+  }
+
+  try {
+    const linkRef = adminDb.collection('links').doc(slug);
+    const [linkSnap, eventsSnap] = await Promise.all([
+      linkRef.get(),
+      adminDb.collection('clickEvents').where('slug', '==', slug).limit(200).get(),
+    ]);
+
+    if (!linkSnap.exists) {
+      return res.status(404).json({ error: 'Tautan tidak ditemukan.' });
+    }
+
+    const linkData = linkSnap.data() || {};
+    let ownerMeta = null;
+    if (typeof linkData.ownerId === 'string' && isValidUid(linkData.ownerId)) {
+      const ownerSnap = await adminDb.collection('users').doc(linkData.ownerId).get();
+      if (ownerSnap.exists) ownerMeta = ownerSnap.data() || null;
+    }
+
+    const events = eventsSnap.docs
+      .map((docSnap) => {
+        const d = docSnap.data() || {};
+        return {
+          id: docSnap.id,
+          slug: String(d.slug || slug),
+          referrer: String(d.referrer || 'Direct'),
+          device: String(d.device || 'desktop'),
+          clickedAtMs: toMillis(d.clickedAt),
+        };
+      })
+      .sort((a, b) => (b.clickedAtMs || 0) - (a.clickedAtMs || 0));
+
+    return res.status(200).json({
+      link: serializeLinkDoc(slug, linkData, ownerMeta),
+      events,
+    });
+  } catch (err) {
+    console.error('Admin link analytics failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memuat analitik tautan.' });
+  }
+});
+
+app.patch('/api/admin/links/:slug', requireAdmin, async (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!SLUG_REGEX.test(slug)) {
+    return res.status(400).json({ error: 'Format kode singkat tidak valid.' });
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const patch = {};
+
+  if (body.isActive !== undefined) {
+    if (typeof body.isActive !== 'boolean') {
+      return res.status(400).json({ error: 'Nilai status aktif harus boolean.' });
+    }
+    patch.isActive = body.isActive;
+  }
+
+  if (body.targetUrl !== undefined) {
+    const safeUrl = validateTargetUrl(String(body.targetUrl || '').trim());
+    if (!safeUrl) {
+      return res.status(400).json({ error: 'URL tujuan tidak valid (gunakan http:// atau https://).' });
+    }
+    patch.targetUrl = safeUrl;
+  }
+
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string') {
+      return res.status(400).json({ error: 'Label tautan harus berupa teks.' });
+    }
+    const cleanTitle = body.title.trim();
+    if (cleanTitle.length > 120) {
+      return res.status(400).json({ error: 'Label tautan maksimal 120 karakter.' });
+    }
+    patch.title = cleanTitle;
+  }
+
+  if (body.expiresAtMs !== undefined) {
+    if (body.expiresAtMs === null) {
+      patch.expiresAt = null;
+    } else if (typeof body.expiresAtMs === 'number' && Number.isFinite(body.expiresAtMs) && body.expiresAtMs > 0) {
+      patch.expiresAt = Timestamp.fromMillis(body.expiresAtMs);
+    } else {
+      return res.status(400).json({ error: 'Tanggal kedaluwarsa tidak valid.' });
+    }
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return res.status(400).json({ error: 'Tidak ada perubahan yang dikirim.' });
+  }
+
+  patch.updatedAt = FieldValue.serverTimestamp();
+
+  try {
+    const linkRef = adminDb.collection('links').doc(slug);
+    const snap = await linkRef.get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: 'Tautan tidak ditemukan.' });
+    }
+
+    await linkRef.update(patch);
+    const updatedSnap = await linkRef.get();
+    const updatedData = updatedSnap.data() || {};
+
+    let ownerMeta = null;
+    if (typeof updatedData.ownerId === 'string' && isValidUid(updatedData.ownerId)) {
+      const ownerSnap = await adminDb.collection('users').doc(updatedData.ownerId).get();
+      if (ownerSnap.exists) ownerMeta = ownerSnap.data() || null;
+    }
+
+    return res.status(200).json({
+      link: serializeLinkDoc(slug, updatedData, ownerMeta),
+    });
+  } catch (err) {
+    console.error('Admin link update failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memperbarui tautan.' });
+  }
+});
+
+app.delete('/api/admin/links/:slug', requireAdmin, async (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!SLUG_REGEX.test(slug)) {
+    return res.status(400).json({ error: 'Format kode singkat tidak valid.' });
+  }
+
+  try {
+    const linkRef = adminDb.collection('links').doc(slug);
+    const linkSnap = await linkRef.get();
+    if (!linkSnap.exists) {
+      return res.status(404).json({ error: 'Tautan tidak ditemukan.' });
+    }
+
+    const eventsSnap = await adminDb.collection('clickEvents').where('slug', '==', slug).get();
+    await deleteDocsInBatches([linkSnap, ...eventsSnap.docs]);
+
+    return res.status(200).json({
+      deleted: true,
+      slug,
+      deletedEventsCount: eventsSnap.size,
+    });
+  } catch (err) {
+    console.error('Admin link delete failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal menghapus tautan.' });
+  }
+});
+
+app.patch('/api/admin/users/:uid/status', requireAdmin, async (req, res) => {
+  const uid = String(req.params.uid || '').trim();
+  if (!isValidUid(uid)) {
+    return res.status(400).json({ error: 'ID pengguna tidak valid.' });
+  }
+  if (uid === req.adminUser.uid) {
+    return res.status(400).json({ error: 'Anda tidak dapat menangguhkan akun Anda sendiri.' });
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  if (typeof body.isSuspended !== 'boolean') {
+    return res.status(400).json({ error: 'Nilai status penangguhan harus boolean.' });
+  }
+
+  const cleanReason = String(body.reason || '').trim().slice(0, 200);
+  const disableLinks = Boolean(body.disableLinks);
+  const reactivateLinks = Boolean(body.reactivateLinks);
+
+  try {
+    const userRef = adminDb.collection('users').doc(uid);
+    const userSnap = await userRef.get();
+    const existing = userSnap.exists ? userSnap.data() || {} : null;
+
+    if (existing && isAdminEmail(existing.email)) {
+      return res.status(400).json({ error: 'Akun Super Admin lain tidak dapat ditangguhkan.' });
+    }
+
+    const statusPayload = {
+      uid,
+      isSuspended: body.isSuspended,
+      suspendedReason: body.isSuspended ? cleanReason : '',
+      suspendedAt: body.isSuspended ? FieldValue.serverTimestamp() : null,
+      suspendedBy: body.isSuspended ? String(req.adminUser.email || '').toLowerCase().slice(0, 320) : '',
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    if (!existing) {
+      statusPayload.email = '';
+      statusPayload.displayName = '';
+      statusPayload.photoURL = '';
+      statusPayload.createdAt = FieldValue.serverTimestamp();
+      statusPayload.lastLoginAt = null;
+    }
+
+    await userRef.set(statusPayload, { merge: true });
+
+    let affectedLinks = 0;
+    if (body.isSuspended && disableLinks) {
+      const linksSnap = await adminDb.collection('links').where('ownerId', '==', uid).get();
+      const activeDocs = linksSnap.docs.filter((d) => d.data()?.isActive === true);
+      if (activeDocs.length > 0) {
+        await updateDocsInBatches(activeDocs, {
+          isActive: false,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        affectedLinks = activeDocs.length;
+      }
+    } else if (!body.isSuspended && reactivateLinks) {
+      const linksSnap = await adminDb.collection('links').where('ownerId', '==', uid).get();
+      const inactiveDocs = linksSnap.docs.filter((d) => d.data()?.isActive === false);
+      if (inactiveDocs.length > 0) {
+        await updateDocsInBatches(inactiveDocs, {
+          isActive: true,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        affectedLinks = inactiveDocs.length;
+      }
+    }
+
+    return res.status(200).json({
+      uid,
+      isSuspended: body.isSuspended,
+      affectedLinks,
+    });
+  } catch (err) {
+    console.error('Admin user status update failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memperbarui status pengguna.' });
+  }
+});
+
+app.delete('/api/admin/users/:uid', requireAdmin, async (req, res) => {
+  const uid = String(req.params.uid || '').trim();
+  if (!isValidUid(uid)) {
+    return res.status(400).json({ error: 'ID pengguna tidak valid.' });
+  }
+  if (uid === req.adminUser.uid) {
+    return res.status(400).json({ error: 'Anda tidak dapat menghapus akun Anda sendiri.' });
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const blockReentry = Boolean(body.blockReentry);
+  const cleanReason = String(body.reason || '').trim().slice(0, 200);
+
+  try {
+    const userRef = adminDb.collection('users').doc(uid);
+    const userSnap = await userRef.get();
+    const existing = userSnap.exists ? userSnap.data() || {} : null;
+
+    if (existing && isAdminEmail(existing.email)) {
+      return res.status(400).json({ error: 'Akun Super Admin lain tidak dapat dihapus.' });
+    }
+
+    const [linksSnap, eventsSnap] = await Promise.all([
+      adminDb.collection('links').where('ownerId', '==', uid).get(),
+      adminDb.collection('clickEvents').where('ownerId', '==', uid).get(),
+    ]);
+
+    await deleteDocsInBatches([...linksSnap.docs, ...eventsSnap.docs]);
+
+    if (blockReentry) {
+      const blockPayload = {
+        uid,
+        isSuspended: true,
+        suspendedReason: cleanReason || 'Akun dihapus dan diblokir oleh administrator.',
+        suspendedAt: FieldValue.serverTimestamp(),
+        suspendedBy: String(req.adminUser.email || '').toLowerCase().slice(0, 320),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (!existing) {
+        blockPayload.email = '';
+        blockPayload.displayName = '';
+        blockPayload.photoURL = '';
+        blockPayload.createdAt = FieldValue.serverTimestamp();
+        blockPayload.lastLoginAt = null;
+      }
+      await userRef.set(blockPayload, { merge: true });
+    } else {
+      if (userSnap.exists) {
+        await userRef.delete();
+      }
+      try {
+        await adminAuth.deleteUser(uid);
+      } catch {
+        // Cloud Run Starter Tier service account may lack firebaseauth.admin; ignore gracefully.
+      }
+    }
+
+    return res.status(200).json({
+      deleted: true,
+      uid,
+      deletedLinksCount: linksSnap.size,
+      deletedEventsCount: eventsSnap.size,
+      blocked: blockReentry,
+    });
+  } catch (err) {
+    console.error('Admin user delete failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal menghapus pengguna dan datanya.' });
+  }
+});
+
 const distDir = path.join(__dirname, 'dist');
 
 app.get('/sw.js', (_req, res) => {
@@ -317,6 +917,12 @@ app.get('/', (req, res) => {
   if (hostHeader.endsWith('.run.app')) {
     res.setHeader('X-Robots-Tag', 'noindex, follow');
   }
+  res.sendFile(path.join(distDir, 'index.html'));
+});
+
+app.get(['/admin', '/admin/'], (_req, res) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(distDir, 'index.html'));
 });
 

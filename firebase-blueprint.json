@@ -107,6 +107,81 @@
         }
       },
       "required": ["slug", "ownerId", "referrer", "device", "clickedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Server-managed user directory and moderation status record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Normalized user email address.",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google profile photo URL.",
+          "maxLength": 500
+        },
+        "isSuspended": {
+          "type": "boolean",
+          "description": "Whether the account is suspended by a Super Admin."
+        },
+        "suspendedReason": {
+          "type": "string",
+          "description": "Optional moderation reason shown to the suspended user.",
+          "maxLength": 200
+        },
+        "suspendedAt": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Timestamp when the account was suspended, or null."
+        },
+        "suspendedBy": {
+          "type": "string",
+          "description": "Email of the Super Admin who applied the suspension.",
+          "maxLength": 320
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "First session sync timestamp."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Most recent session sync timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "isSuspended",
+        "suspendedReason",
+        "suspendedAt",
+        "suspendedBy",
+        "createdAt",
+        "lastLoginAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -117,6 +192,10 @@
     "/clickEvents/{eventId}": {
       "schema": "ClickEvent",
       "description": "Server-owned redirect click analytics readable only by the link owner."
+    },
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "Server-only user profile and moderation state, denied to direct client reads and writes."
     }
   }
 }
