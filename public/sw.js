@@ -1,4 +1,4 @@
-const CACHE_NAME = 'short-link-pwa-v5';
+const CACHE_NAME = 'short-link-pwa-v6';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
