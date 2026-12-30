@@ -170,6 +170,8 @@ export function createQrGeneratorController({
         light: opts.bg,
       },
     });
+    targetCanvas.style.width = '';
+    targetCanvas.style.height = '';
 
     if (qrState.logoDataUrl) {
       const ctx = targetCanvas.getContext('2d');

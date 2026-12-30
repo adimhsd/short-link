@@ -158,30 +158,10 @@
           </span>
           <span class="brand-title">
             <span class="brand-name">Short Link</span>
-            <span id="nav-sep" class="brand-sep hidden" aria-hidden="true">|</span>
-            <span id="nav-active-menu" class="brand-section hidden"></span>
           </span>
         </a>
 
         <div class="topbar-controls">
-          <button
-            type="button"
-            class="nav-qr-btn"
-            id="btn-nav-qr"
-            aria-label="Buka QR Code Generator"
-            title="QR Code Generator"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="7" rx="1" />
-              <rect x="14" y="3" width="7" height="7" rx="1" />
-              <rect x="3" y="14" width="7" height="7" rx="1" />
-              <path d="M14 14h3v3h-3z" />
-              <path d="M20 14v3" />
-              <path d="M14 20h6" />
-            </svg>
-            <span class="nav-qr-label">QR</span>
-          </button>
-
           <button
             type="button"
             class="theme-toggle"
@@ -295,25 +275,11 @@
           }
         }
         var activeRoute = document.documentElement.getAttribute('data-route');
-        var navSep = document.getElementById('nav-sep');
-        var navActive = document.getElementById('nav-active-menu');
         if (activeRoute === 'admin') {
           var navAdminLabel = document.getElementById('nav-admin-label');
-          if (navSep) navSep.classList.remove('hidden');
-          if (navActive) {
-            navActive.textContent = 'Admin';
-            navActive.classList.remove('hidden');
-          }
           if (navAdminLabel) navAdminLabel.textContent = 'Beranda Saya';
           document.title = 'Short Link | Dashboard Admin';
         } else if (activeRoute === 'qr') {
-          var navQrBtn = document.getElementById('btn-nav-qr');
-          if (navSep) navSep.classList.remove('hidden');
-          if (navActive) {
-            navActive.textContent = 'QR Generator';
-            navActive.classList.remove('hidden');
-          }
-          if (navQrBtn) navQrBtn.classList.add('active');
           document.title = 'Short Link | QR Generator';
         }
       })();
@@ -332,6 +298,27 @@
           </svg>
         </button>
       </div>
+
+      <nav id="app-switcher" class="app-switcher" aria-label="Pilih fitur utama">
+        <a href="/" class="app-switcher-tab" data-app-route="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <span>Short Link</span>
+        </a>
+        <a href="/qr" class="app-switcher-tab" data-app-route="qr">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <path d="M14 14h3v3h-3z" />
+            <path d="M20 14v3" />
+            <path d="M14 20h6" />
+          </svg>
+          <span>QR Generator</span>
+        </a>
+      </nav>
 
       <div id="home-view">
       <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Pasang aplikasi Short Link">
@@ -566,9 +553,6 @@
             <p class="qr-view-subtitle">
               Buat kode QR untuk URL, teks, WhatsApp, Wi-Fi, email, atau nomor telepon. Diproses langsung di perangkat Anda dan tidak disimpan di server.
             </p>
-          </div>
-          <div class="qr-view-header-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-nav-home>Beranda</button>
           </div>
         </div>
 

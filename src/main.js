@@ -94,9 +94,7 @@ if (standaloneUrl) {
 
   // DOM refs
   const brandLink = document.querySelector('.brand');
-  const navSep = document.getElementById('nav-sep');
-  const navActiveMenu = document.getElementById('nav-active-menu');
-  const btnNavQr = document.getElementById('btn-nav-qr');
+  const appSwitcherTabs = Array.from(document.querySelectorAll('.app-switcher-tab[data-app-route]'));
   const btnSignIn = document.getElementById('btn-signin');
   const accountMenuWrap = document.getElementById('account-menu-wrap');
   const btnAccountMenu = document.getElementById('btn-account-menu');
@@ -447,13 +445,8 @@ if (standaloneUrl) {
   }
 
   function updateActiveSection(sectionLabel, titleLabel) {
-    const hasSection = Boolean(sectionLabel && sectionLabel.trim());
-    if (navSep) navSep.classList.toggle('hidden', !hasSection);
-    if (navActiveMenu) {
-      navActiveMenu.textContent = hasSection ? sectionLabel : '';
-      navActiveMenu.classList.toggle('hidden', !hasSection);
-    }
-    document.title = titleLabel ? `Short Link | ${titleLabel}` : 'Short Link';
+    const resolved = titleLabel || sectionLabel;
+    document.title = resolved ? `Short Link | ${resolved}` : 'Short Link';
   }
 
   let adminCtrl = null;
@@ -497,6 +490,16 @@ if (standaloneUrl) {
     }
   }
 
+  function syncAppSwitcher(route) {
+    appSwitcherTabs.forEach((tab) => {
+      if (tab.dataset.appRoute === route) {
+        tab.setAttribute('aria-current', 'page');
+      } else {
+        tab.removeAttribute('aria-current');
+      }
+    });
+  }
+
   function navigateTo(route, { push = true } = {}) {
     const target = route === 'admin' ? 'admin' : route === 'qr' ? 'qr' : 'home';
     state.route = target;
@@ -504,9 +507,7 @@ if (standaloneUrl) {
     if (navAdminLabel) {
       navAdminLabel.textContent = target === 'admin' ? 'Beranda Saya' : 'Dashboard Admin';
     }
-    if (btnNavQr) {
-      btnNavQr.classList.toggle('active', target === 'qr');
-    }
+    syncAppSwitcher(target);
     if (push) {
       const targetPath = target === 'admin' ? '/admin' : target === 'qr' ? '/qr' : '/';
       if (window.location.pathname !== targetPath) {
@@ -1388,11 +1389,13 @@ if (standaloneUrl) {
     });
   }
 
-  if (btnNavQr) {
-    btnNavQr.addEventListener('click', () => {
-      navigateTo(state.route === 'qr' ? 'home' : 'qr');
+  appSwitcherTabs.forEach((tab) => {
+    tab.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      navigateTo(tab.dataset.appRoute);
     });
-  }
+  });
 
   if (btnNavAdmin) {
     btnNavAdmin.addEventListener('click', () => {
@@ -1410,12 +1413,12 @@ if (standaloneUrl) {
     navigateTo(detectRoute(), { push: false });
   });
 
+  syncAppSwitcher(state.route);
   if (state.route === 'admin') {
     restoreActiveFilterLabel();
     adminCtrl.renderGate();
   } else if (state.route === 'qr') {
     restoreActiveFilterLabel();
-    if (btnNavQr) btnNavQr.classList.add('active');
   }
 
   // Persistent auth & account menu wiring
