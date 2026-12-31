@@ -22,3 +22,4 @@ coverage/
 *.d.ts
 *.tsbuildinfo
 adimhsd/
+docs/
