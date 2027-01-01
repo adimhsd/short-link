@@ -25,6 +25,7 @@ export function createAdminController({
     loading: false,
     tab: 'users',
     stats: null,
+    dailyVisits: [],
     users: [],
     links: [],
     userSearch: '',
@@ -45,6 +46,10 @@ export function createAdminController({
   const btnAdminRefresh = document.getElementById('btn-admin-refresh');
   const adminError = document.getElementById('admin-error');
 
+  const statVisitors = document.getElementById('admin-stat-visitors');
+  const statVisitorsSub = document.getElementById('admin-stat-visitors-sub');
+  const statTodayVisits = document.getElementById('admin-stat-today-visits');
+  const statTodayVisitsSub = document.getElementById('admin-stat-today-visits-sub');
   const statUsers = document.getElementById('admin-stat-users');
   const statUsersSub = document.getElementById('admin-stat-users-sub');
   const statLinks = document.getElementById('admin-stat-links');
@@ -59,6 +64,9 @@ export function createAdminController({
   const tabLinksCount = document.getElementById('admin-tab-links-count');
   const panelUsers = document.getElementById('admin-panel-users');
   const panelLinks = document.getElementById('admin-panel-links');
+  const panelTraffic = document.getElementById('admin-panel-traffic');
+  const trafficLastVisit = document.getElementById('admin-traffic-last-visit');
+  const trafficBars = document.getElementById('admin-traffic-bars');
 
   const usersSearch = document.getElementById('admin-users-search');
   const userFilterBtns = Array.from(document.querySelectorAll('[data-admin-user-filter]'));
@@ -158,6 +166,89 @@ export function createAdminController({
     return payload;
   }
 
+  function formatDayShort(dateKey) {
+    if (!dateKey || typeof dateKey !== 'string') return '—';
+    const [y, m, d] = dateKey.split('-').map(Number);
+    if (!y || !m || !d) return dateKey;
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Asia/Jakarta',
+    }).format(dt);
+  }
+
+  function renderTraffic() {
+    if (!trafficBars) return;
+    const s = adminState.stats;
+    if (trafficLastVisit) {
+      trafficLastVisit.textContent = s?.lastVisitAtMs
+        ? `Kunjungan terakhir: ${formatDateTime(s.lastVisitAtMs)}`
+        : 'Kunjungan terakhir: Belum ada';
+    }
+
+    const items = Array.isArray(adminState.dailyVisits) ? adminState.dailyVisits : [];
+    trafficBars.textContent = '';
+
+    if (items.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'muted-empty';
+      p.textContent = 'Belum ada data kunjungan tercatat.';
+      trafficBars.appendChild(p);
+      return;
+    }
+
+    const maxViews = Math.max(1, ...items.map((d) => Number(d.pageViews) || 0));
+    const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
+
+    items.forEach((day, idx) => {
+      const isToday = idx === items.length - 1;
+      const views = Number(day.pageViews) || 0;
+      const unique = Number(day.uniqueVisitors) || 0;
+      const newUsers = Number(day.newUsers) || 0;
+      const pct = views > 0 ? Math.max(4, Math.round((views / maxViews) * 100)) : 0;
+
+      const row = document.createElement('div');
+      row.className = 'bar-item';
+
+      const labelRow = document.createElement('div');
+      labelRow.className = 'bar-label-row';
+
+      const label = document.createElement('span');
+      label.className = 'bar-label';
+      label.textContent = isToday
+        ? `${formatDayShort(day.date)} (Hari ini)`
+        : formatDayShort(day.date);
+
+      const metaWrap = document.createElement('span');
+      metaWrap.className = 'traffic-day-meta';
+
+      if (newUsers > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'traffic-new-users';
+        badge.textContent = `+${fmt(newUsers)} user`;
+        metaWrap.appendChild(badge);
+      }
+
+      const count = document.createElement('span');
+      count.className = 'bar-count';
+      count.textContent = `${fmt(unique)} unik · ${fmt(views)} kunjungan`;
+      metaWrap.appendChild(count);
+
+      labelRow.append(label, metaWrap);
+
+      const track = document.createElement('div');
+      track.className = 'bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'bar-fill';
+      fill.style.width = `${pct}%`;
+      track.appendChild(fill);
+
+      row.append(labelRow, track);
+      trafficBars.appendChild(row);
+    });
+  }
+
   function renderStats() {
     const s = adminState.stats || {
       totalUsers: adminState.users.length,
@@ -168,9 +259,18 @@ export function createAdminController({
       inactiveLinks: adminState.links.filter((l) => !l.isActive).length,
       expiredLinks: adminState.links.filter((l) => l.isActive && isLinkExpired({ expiresAt: l.expiresAtMs })).length,
       totalClicks: adminState.links.reduce((acc, l) => acc + (Number(l.clickCount) || 0), 0),
+      uniqueVisitors: 0,
+      totalPageViews: 0,
+      todayVisitors: 0,
+      todayPageViews: 0,
+      todayNewUsers: 0,
     };
 
     const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
+    if (statVisitors) statVisitors.textContent = fmt(s.uniqueVisitors);
+    if (statVisitorsSub) statVisitorsSub.textContent = `${fmt(s.todayVisitors)} hari ini · ${fmt(s.totalPageViews)} kunjungan`;
+    if (statTodayVisits) statTodayVisits.textContent = fmt(s.todayPageViews);
+    if (statTodayVisitsSub) statTodayVisitsSub.textContent = `${fmt(s.todayVisitors)} unik · ${fmt(s.todayNewUsers)} user baru`;
     if (statUsers) statUsers.textContent = fmt(s.totalUsers);
     if (statUsersSub) statUsersSub.textContent = `${fmt(s.activeUsers)} aktif · ${fmt(s.suspendedUsers)} ditangguhkan`;
     if (statLinks) statLinks.textContent = fmt(s.totalLinks);
@@ -215,7 +315,7 @@ export function createAdminController({
   }
 
   function setTab(tab) {
-    adminState.tab = tab === 'links' ? 'links' : 'users';
+    adminState.tab = tab === 'links' ? 'links' : tab === 'traffic' ? 'traffic' : 'users';
     tabButtons.forEach((btn) => {
       const active = btn.dataset.adminTab === adminState.tab;
       btn.classList.toggle('active', active);
@@ -223,6 +323,7 @@ export function createAdminController({
     });
     if (panelUsers) panelUsers.classList.toggle('hidden', adminState.tab !== 'users');
     if (panelLinks) panelLinks.classList.toggle('hidden', adminState.tab !== 'links');
+    if (panelTraffic) panelTraffic.classList.toggle('hidden', adminState.tab !== 'traffic');
   }
 
   function openUserStatusModal(user) {
@@ -670,10 +771,12 @@ export function createAdminController({
     try {
       const data = await adminFetch('/api/admin/overview');
       adminState.stats = data.stats || null;
+      adminState.dailyVisits = Array.isArray(data.dailyVisits) ? data.dailyVisits : [];
       adminState.users = Array.isArray(data.users) ? data.users : [];
       adminState.links = Array.isArray(data.links) ? data.links : [];
       adminState.loaded = true;
       renderStats();
+      renderTraffic();
       renderUsers();
       renderLinks();
     } catch (err) {
@@ -702,10 +805,12 @@ export function createAdminController({
   function reset() {
     adminState.loaded = false;
     adminState.stats = null;
+    adminState.dailyVisits = [];
     adminState.users = [];
     adminState.links = [];
     adminState.ownerFilterUid = '';
     renderStats();
+    renderTraffic();
     renderUsers();
     renderLinks();
   }

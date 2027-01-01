@@ -184,9 +184,82 @@ if (standaloneUrl) {
   const btnConfirmDelete = document.getElementById('btn-confirm-delete');
 
   const toastContainer = document.getElementById('toast-container');
+  const footerStats = document.getElementById('footer-stats');
+  const footerVisitors = document.getElementById('footer-visitors');
+  const footerUsers = document.getElementById('footer-users');
   const themeToggleBtn = document.getElementById('theme-toggle-btn');
   const themeIcon = document.getElementById('theme-icon');
   const metaThemeColor = document.getElementById('meta-theme-color');
+
+  function updateFooterStats(stats) {
+    if (!footerStats || !stats) return;
+    if (typeof stats.uniqueVisitors !== 'number' && typeof stats.registeredUsers !== 'number') {
+      return;
+    }
+    if (footerVisitors) {
+      footerVisitors.textContent = Number(stats.uniqueVisitors || 0).toLocaleString('id-ID');
+    }
+    if (footerUsers) {
+      footerUsers.textContent = Number(stats.registeredUsers || 0).toLocaleString('id-ID');
+    }
+    footerStats.classList.remove('hidden');
+  }
+
+  async function fetchPublicStats() {
+    try {
+      const res = await fetch('/api/stats/public');
+      if (!res.ok) return;
+      const data = await res.json();
+      updateFooterStats(data);
+    } catch {
+      // ignore transient network errors for footer stats
+    }
+  }
+
+  async function trackPublicVisitAndLoadStats() {
+    if (state.route === 'admin') {
+      await fetchPublicStats();
+      return;
+    }
+
+    const todayWib = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    let isNewVisitor = true;
+    let isNewDailyVisitor = true;
+    try {
+      isNewVisitor = localStorage.getItem('shortlink_visitor_ever') !== '1';
+      isNewDailyVisitor = localStorage.getItem('shortlink_visitor_day') !== todayWib;
+    } catch {
+      isNewVisitor = false;
+      isNewDailyVisitor = false;
+    }
+
+    try {
+      const res = await fetch('/api/analytics/visit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          isNewVisitor,
+          isNewDailyVisitor,
+          path: window.location.pathname,
+        }),
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        await fetchPublicStats();
+        return;
+      }
+      const data = await res.json();
+      try {
+        if (isNewVisitor) localStorage.setItem('shortlink_visitor_ever', '1');
+        if (isNewDailyVisitor) localStorage.setItem('shortlink_visitor_day', todayWib);
+      } catch {
+        // ignore storage errors
+      }
+      updateFooterStats(data);
+    } catch {
+      await fetchPublicStats();
+    }
+  }
 
   function applyTheme(theme) {
     const resolved = theme === 'light' ? 'light' : 'dark';
@@ -1538,6 +1611,7 @@ if (standaloneUrl) {
       adminCtrl.loadOverview();
     }
 
+    fetchPublicStats();
     startUserListeners(user);
   }
 
@@ -1566,6 +1640,9 @@ if (standaloneUrl) {
     adminCtrl.renderGate();
     syncUserSession(user);
   });
+
+  // Load footer stats and record a privacy-friendly public visit (no raw IP stored)
+  trackPublicVisitAndLoadStats();
 
   // PWA Service Worker registration
   if ('serviceWorker' in navigator) {

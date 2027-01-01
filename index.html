@@ -912,7 +912,17 @@
 
           <div class="admin-stats-grid">
             <div class="stat-tile">
-              <span class="stat-label">Total pengguna</span>
+              <span class="stat-label">Pengunjung unik</span>
+              <span id="admin-stat-visitors" class="stat-value">0</span>
+              <span id="admin-stat-visitors-sub" class="stat-sub">0 hari ini · 0 kunjungan</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Kunjungan hari ini</span>
+              <span id="admin-stat-today-visits" class="stat-value">0</span>
+              <span id="admin-stat-today-visits-sub" class="stat-sub">0 unik · 0 user baru</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Pengguna terdaftar</span>
               <span id="admin-stat-users" class="stat-value">0</span>
               <span id="admin-stat-users-sub" class="stat-sub">0 aktif · 0 ditangguhkan</span>
             </div>
@@ -922,14 +932,14 @@
               <span id="admin-stat-links-sub" class="stat-sub">0 nonaktif · 0 kedaluwarsa</span>
             </div>
             <div class="stat-tile">
-              <span class="stat-label">Total klik</span>
-              <span id="admin-stat-clicks" class="stat-value">0</span>
-              <span id="admin-stat-clicks-sub" class="stat-sub">Akumulasi seluruh tautan</span>
-            </div>
-            <div class="stat-tile">
               <span class="stat-label">Tautan aktif</span>
               <span id="admin-stat-active" class="stat-value">0</span>
               <span id="admin-stat-active-sub" class="stat-sub">Siap diakses pengunjung</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Total klik</span>
+              <span id="admin-stat-clicks" class="stat-value">0</span>
+              <span id="admin-stat-clicks-sub" class="stat-sub">Akumulasi seluruh tautan</span>
             </div>
           </div>
 
@@ -943,6 +953,10 @@
             <button type="button" class="admin-nav-tab" data-admin-tab="links" role="tab" aria-selected="false">
               <span>Semua Tautan</span>
               <span id="admin-tab-links-count" class="admin-tab-count">0</span>
+            </button>
+            <button type="button" class="admin-nav-tab" data-admin-tab="traffic" role="tab" aria-selected="false">
+              <span>Statistik Kunjungan</span>
+              <span id="admin-tab-traffic-count" class="admin-tab-count">7h</span>
             </button>
           </div>
 
@@ -1010,6 +1024,16 @@
               <p>Belum ada tautan yang sesuai dengan filter atau kata kunci pencarian.</p>
             </div>
           </div>
+
+          <div id="admin-panel-traffic" class="admin-tab-panel hidden" role="tabpanel">
+            <div class="analytics-panel">
+              <div class="admin-traffic-header">
+                <h4>Tren Kunjungan 7 Hari Terakhir (WIB)</h4>
+                <span id="admin-traffic-last-visit" class="admin-traffic-sub">Kunjungan terakhir: Belum ada</span>
+              </div>
+              <div id="admin-traffic-bars" class="bar-list"></div>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -1017,15 +1041,22 @@
     <footer class="footer">
       <div class="container footer-inner">
         <span>Short Link | Pemendek tautan sederhana &amp; cepat.</span>
-        <span class="footer-credit">
-          dev by:
-          <a
-            href="https://adi-muhamad.my.id"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="footer-link"
-          >adi-muhamad.my.id</a>
-        </span>
+        <div class="footer-right">
+          <span id="footer-stats" class="footer-stats hidden" aria-label="Statistik pengunjung dan pengguna">
+            <span class="footer-stat-item"><strong id="footer-visitors">0</strong> pengunjung</span>
+            <span class="footer-stat-dot" aria-hidden="true">·</span>
+            <span class="footer-stat-item"><strong id="footer-users">0</strong> pengguna terdaftar</span>
+          </span>
+          <span class="footer-credit">
+            dev by:
+            <a
+              href="https://adi-muhamad.my.id"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-link"
+            >adi-muhamad.my.id</a>
+          </span>
+        </div>
       </div>
     </footer>
 

@@ -30,6 +30,7 @@ Aplikasi web **open source** pemendek tautan (*URL shortener*) dan **QR Code Gen
 - **Progressive Web App (PWA)** — siap dipasang langsung ke layar utama perangkat mobile maupun desktop.
 - **Tema Ubuntu Yaru** — tombol ubah tema Dark/Light yang tersimpan di `localStorage` (`adi_lp_theme`).
 - **Autentikasi Google & keamanan data** — isolasi data per pemilik menggunakan Firebase Authentication dan aturan keamanan [`firestore.rules`](firestore.rules).
+- **Statistik pengunjung & pengguna** — penghitung pengunjung unik dan pengguna terdaftar yang ramah privasi (tanpa menyimpan IP mentah) di footer minimalis serta tren 7 hari terakhir di Dashboard Admin.
 - **Dashboard Super Admin (`/admin`)** — manajemen seluruh pengguna terdaftar (tangguhkan/aktifkan kembali/hapus beserta blokir permanen), ringkasan statistik global, serta moderasi penuh seluruh tautan singkat.
 
 ## Teknologi

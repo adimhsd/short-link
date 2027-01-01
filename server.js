@@ -64,6 +64,77 @@ function toMillis(ts) {
   return null;
 }
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const PUBLIC_STATS_TTL_MS = 60 * 1000;
+const PAGE_VIEW_COOLDOWN_MS = 5 * 1000;
+const UNIQUE_COOLDOWN_MS = 10 * 60 * 1000;
+
+let publicStatsCache = { data: null, expiresAt: 0 };
+const visitRateMap = new Map();
+const uniqueRateMap = new Map();
+
+function getWibDateKey(date = new Date()) {
+  return new Date(date.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function getRecentWibDateKeys(days = 7) {
+  const keys = [];
+  const nowMs = Date.now();
+  for (let i = days - 1; i >= 0; i -= 1) {
+    keys.push(getWibDateKey(new Date(nowMs - i * 86400000)));
+  }
+  return keys;
+}
+
+function invalidatePublicStatsCache() {
+  publicStatsCache = { data: null, expiresAt: 0 };
+}
+
+function allowRateEvent(map, key, cooldownMs) {
+  const now = Date.now();
+  if (map.size > 2000) {
+    for (const [k, ts] of map.entries()) {
+      if (now - ts > cooldownMs) map.delete(k);
+    }
+    if (map.size > 2000) map.clear();
+  }
+  const prev = map.get(key) || 0;
+  if (now - prev < cooldownMs) return false;
+  map.set(key, now);
+  return true;
+}
+
+async function getPublicStats({ bypassCache = false } = {}) {
+  const now = Date.now();
+  if (!bypassCache && publicStatsCache.data && now < publicStatsCache.expiresAt) {
+    return publicStatsCache.data;
+  }
+
+  const [metricsSnap, usersSnap, linksSnap] = await Promise.all([
+    adminDb.collection('siteMetrics').doc('global').get(),
+    adminDb.collection('users').get(),
+    adminDb.collection('links').select('ownerId').get(),
+  ]);
+
+  const ownerSet = new Set();
+  for (const docSnap of usersSnap.docs) {
+    ownerSet.add(docSnap.id);
+  }
+  for (const docSnap of linksSnap.docs) {
+    const ownerId = docSnap.data()?.ownerId;
+    if (typeof ownerId === 'string' && ownerId.length > 0) {
+      ownerSet.add(ownerId);
+    }
+  }
+
+  const data = {
+    uniqueVisitors: Number(metricsSnap.data()?.uniqueVisitors) || 0,
+    registeredUsers: ownerSet.size,
+  };
+  publicStatsCache = { data, expiresAt: now + PUBLIC_STATS_TTL_MS };
+  return data;
+}
+
 function serializeLinkDoc(slug, data, ownerMeta = null) {
   const ownerId = typeof data?.ownerId === 'string' ? data.ownerId : '';
   return {
@@ -353,6 +424,95 @@ app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+app.get('/api/stats/public', async (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=30');
+  try {
+    const stats = await getPublicStats();
+    return res.status(200).json(stats);
+  } catch (err) {
+    console.error('Public stats fetch failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal memuat statistik situs.' });
+  }
+});
+
+app.post('/api/analytics/visit', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const rawPath = String(body.path || '/').trim();
+
+  // Never record bot/crawler visits or admin panel views
+  if (parseDevice(req.get('user-agent')) === 'bot' || rawPath.startsWith('/admin')) {
+    try {
+      const stats = await getPublicStats();
+      return res.status(200).json({ ...stats, counted: false });
+    } catch (err) {
+      console.error('Visit bot fallback stats failed:', err?.message || err);
+      return res.status(200).json({ uniqueVisitors: 0, registeredUsers: 0, counted: false });
+    }
+  }
+
+  const rateKey = String(req.ip || 'unknown').slice(0, 80);
+  const canCountPageView = allowRateEvent(visitRateMap, rateKey, PAGE_VIEW_COOLDOWN_MS);
+
+  if (!canCountPageView) {
+    try {
+      const stats = await getPublicStats();
+      return res.status(200).json({ ...stats, counted: false });
+    } catch {
+      return res.status(200).json({ uniqueVisitors: 0, registeredUsers: 0, counted: false });
+    }
+  }
+
+  const wantsNewVisitor = Boolean(body.isNewVisitor);
+  const wantsDailyUnique = Boolean(body.isNewDailyVisitor);
+  const canCountUnique =
+    (wantsNewVisitor || wantsDailyUnique) && allowRateEvent(uniqueRateMap, rateKey, UNIQUE_COOLDOWN_MS);
+  const countNewVisitor = wantsNewVisitor && canCountUnique;
+  const countDailyUnique = wantsDailyUnique && canCountUnique;
+  const todayKey = getWibDateKey();
+
+  try {
+    const globalUpdate = {
+      totalPageViews: FieldValue.increment(1),
+      lastVisitAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (countNewVisitor) {
+      globalUpdate.uniqueVisitors = FieldValue.increment(1);
+    }
+
+    const dailyUpdate = {
+      date: todayKey,
+      pageViews: FieldValue.increment(1),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (countDailyUnique) {
+      dailyUpdate.uniqueVisitors = FieldValue.increment(1);
+    }
+
+    const results = await Promise.allSettled([
+      adminDb.collection('siteMetrics').doc('global').set(globalUpdate, { merge: true }),
+      adminDb.collection('dailyMetrics').doc(todayKey).set(dailyUpdate, { merge: true }),
+    ]);
+
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        console.error('Visit counter write failed:', r.reason?.message || r.reason);
+      }
+    }
+
+    if (countNewVisitor) {
+      invalidatePublicStatsCache();
+    }
+
+    const stats = await getPublicStats({ bypassCache: countNewVisitor });
+    return res.status(200).json({ ...stats, counted: true });
+  } catch (err) {
+    console.error('Visit tracking failed:', err?.message || err);
+    return res.status(500).json({ error: 'Gagal mencatat kunjungan.' });
+  }
+});
+
 app.post('/api/session/sync', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const decoded = await verifyRequestUser(req, res);
@@ -376,19 +536,31 @@ app.post('/api/session/sync', async (req, res) => {
     let suspendedReason = '';
 
     if (!snap.exists) {
-      await userRef.set({
-        uid,
-        email,
-        displayName,
-        photoURL,
-        isSuspended: false,
-        suspendedReason: '',
-        suspendedAt: null,
-        suspendedBy: '',
-        createdAt: FieldValue.serverTimestamp(),
-        lastLoginAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      const todayKey = getWibDateKey();
+      await Promise.all([
+        userRef.set({
+          uid,
+          email,
+          displayName,
+          photoURL,
+          isSuspended: false,
+          suspendedReason: '',
+          suspendedAt: null,
+          suspendedBy: '',
+          createdAt: FieldValue.serverTimestamp(),
+          lastLoginAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }),
+        adminDb.collection('dailyMetrics').doc(todayKey).set(
+          {
+            date: todayKey,
+            newUsers: FieldValue.increment(1),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        ),
+      ]);
+      invalidatePublicStatsCache();
     } else {
       const existing = snap.data() || {};
       const existingSuspended = Boolean(existing.isSuspended);
@@ -471,9 +643,14 @@ app.get('/api/slugs/:slug/availability', async (req, res) => {
 // Super Admin API routes
 app.get('/api/admin/overview', requireAdmin, async (req, res) => {
   try {
-    const [usersSnap, linksSnap] = await Promise.all([
+    const dateKeys = getRecentWibDateKeys(7);
+    const dailyRefs = dateKeys.map((k) => adminDb.collection('dailyMetrics').doc(k));
+
+    const [usersSnap, linksSnap, globalMetricsSnap, dailySnaps] = await Promise.all([
       adminDb.collection('users').get(),
       adminDb.collection('links').get(),
+      adminDb.collection('siteMetrics').doc('global').get(),
+      adminDb.getAll(...dailyRefs),
     ]);
 
     const now = Date.now();
@@ -573,6 +750,24 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
       if (u.isSuspended) suspendedUsers += 1;
     }
 
+    const globalMetrics = globalMetricsSnap.exists ? globalMetricsSnap.data() || {} : {};
+    const dailyVisits = dateKeys.map((key, idx) => {
+      const snap = dailySnaps[idx];
+      const d = snap && snap.exists ? snap.data() || {} : {};
+      return {
+        date: key,
+        uniqueVisitors: Number(d.uniqueVisitors) || 0,
+        pageViews: Number(d.pageViews) || 0,
+        newUsers: Number(d.newUsers) || 0,
+      };
+    });
+    const todayEntry = dailyVisits[dailyVisits.length - 1] || {
+      date: dateKeys[dateKeys.length - 1],
+      uniqueVisitors: 0,
+      pageViews: 0,
+      newUsers: 0,
+    };
+
     return res.status(200).json({
       stats: {
         totalUsers: users.length,
@@ -583,7 +778,14 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
         inactiveLinks,
         expiredLinks,
         totalClicks,
+        uniqueVisitors: Number(globalMetrics.uniqueVisitors) || 0,
+        totalPageViews: Number(globalMetrics.totalPageViews) || 0,
+        todayVisitors: todayEntry.uniqueVisitors,
+        todayPageViews: todayEntry.pageViews,
+        todayNewUsers: todayEntry.newUsers,
+        lastVisitAtMs: toMillis(globalMetrics.lastVisitAt),
       },
+      dailyVisits,
       users,
       links,
       fetchedAtMs: now,
@@ -881,6 +1083,8 @@ app.delete('/api/admin/users/:uid', requireAdmin, async (req, res) => {
         // Cloud Run Starter Tier service account may lack firebaseauth.admin; ignore gracefully.
       }
     }
+
+    invalidatePublicStatsCache();
 
     return res.status(200).json({
       deleted: true,

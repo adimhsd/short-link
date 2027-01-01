@@ -182,6 +182,63 @@
         "lastLoginAt",
         "updatedAt"
       ]
+    },
+    "SiteMetric": {
+      "title": "SiteMetric",
+      "description": "Server-managed global visitor counters (no raw IP or PII stored).",
+      "type": "object",
+      "properties": {
+        "uniqueVisitors": {
+          "type": "integer",
+          "description": "Total unique browsers counted across the public site."
+        },
+        "totalPageViews": {
+          "type": "integer",
+          "description": "Total public page visits excluding bots and admin pages."
+        },
+        "lastVisitAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the most recent recorded public visit."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": ["uniqueVisitors", "totalPageViews", "lastVisitAt", "updatedAt"]
+    },
+    "DailyMetric": {
+      "title": "DailyMetric",
+      "description": "Server-managed daily visitor and signup aggregates keyed by YYYY-MM-DD (WIB).",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Date key formatted as YYYY-MM-DD in WIB (UTC+7).",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "uniqueVisitors": {
+          "type": "integer",
+          "description": "Unique daily visitors recorded on that WIB date."
+        },
+        "pageViews": {
+          "type": "integer",
+          "description": "Total public page views recorded on that WIB date."
+        },
+        "newUsers": {
+          "type": "integer",
+          "description": "New user accounts registered via Google Sign-In on that WIB date."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": ["date", "uniqueVisitors", "pageViews", "newUsers", "updatedAt"]
     }
   },
   "firestore": {
@@ -196,6 +253,14 @@
     "/users/{uid}": {
       "schema": "UserProfile",
       "description": "Server-only user profile and moderation state, denied to direct client reads and writes."
+    },
+    "/siteMetrics/{metricId}": {
+      "schema": "SiteMetric",
+      "description": "Server-only global visitor counters, denied to direct client reads and writes."
+    },
+    "/dailyMetrics/{dayId}": {
+      "schema": "DailyMetric",
+      "description": "Server-only daily visitor and signup aggregates, denied to direct client reads and writes."
     }
   }
 }

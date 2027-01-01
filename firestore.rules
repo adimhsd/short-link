@@ -33,6 +33,19 @@ rules_version = '2';
 //   lastLoginAt: timestamp
 //   updatedAt: timestamp
 //
+// Collection siteMetrics (ID: 'global', backend Admin SDK only) ->
+//   uniqueVisitors: int (>= 0)
+//   totalPageViews: int (>= 0)
+//   lastVisitAt: timestamp
+//   updatedAt: timestamp
+//
+// Collection dailyMetrics (ID: YYYY-MM-DD in WIB, backend Admin SDK only) ->
+//   date: string (YYYY-MM-DD)
+//   uniqueVisitors: int (>= 0)
+//   pageViews: int (>= 0)
+//   newUsers: int (>= 0)
+//   updatedAt: timestamp
+//
 // Access Matrix:
 // Collection links ->
 //   get, list: authenticated owner only (resource.data.ownerId == request.auth.uid)
@@ -44,6 +57,10 @@ rules_version = '2';
 //   create, update, delete: denied (backend Admin SDK only)
 // Collection users ->
 //   read, write: denied to clients (backend Admin SDK only; referenced by rules via isNotSuspended())
+// Collection siteMetrics ->
+//   read, write: denied to clients (backend Admin SDK only)
+// Collection dailyMetrics ->
+//   read, write: denied to clients (backend Admin SDK only)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -182,6 +199,14 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
+      allow read, write: if false;
+    }
+
+    match /siteMetrics/{metricId} {
+      allow read, write: if false;
+    }
+
+    match /dailyMetrics/{dayId} {
       allow read, write: if false;
     }
   }
